@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../utils/supabase';
 import { getSkin } from '../utils/skins';
+import { copyTextSafe } from '../utils/clipboard';
 import type { EscapeHotspot, EscapeRoom, EscapeRun, EscapeScene, EscapeSession } from '../types/escape';
 
 interface AttemptLogRow {
@@ -335,9 +336,11 @@ export default function LiveControlRoom() {
                   type="button"
                   onClick={async () => {
                     const url = `${window.location.origin}/play/${session.pin_code}`;
-                    await navigator.clipboard.writeText(url);
-                    setCopiedPin(true);
-                    setTimeout(() => setCopiedPin(false), 2000);
+                    const ok = await copyTextSafe(url);
+                    if (ok) {
+                      setCopiedPin(true);
+                      setTimeout(() => setCopiedPin(false), 2000);
+                    }
                   }}
                   className="px-2.5 py-0.5 rounded-lg bg-[#9F1239]/10 dark:bg-amber-500/20 border border-[#9F1239]/30 dark:border-amber-400/40 text-[#9F1239] dark:text-amber-300 font-mono text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
                   title="Copiar enlace directo para alumnos"

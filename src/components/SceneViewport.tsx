@@ -159,7 +159,7 @@ export default function SceneViewport({
       )}
 
       {/* Viewport 16:9 interactivo */}
-      <div className="overflow-auto rounded-2xl border border-white/15 shadow-2xl bg-black">
+      <div className={`${zoom > 1 ? 'overflow-auto' : 'overflow-hidden'} rounded-2xl border border-white/15 shadow-2xl bg-black`}>
         <div
           ref={containerRef}
           onMouseMove={(e) => updatePointerFromClient(e.clientX, e.clientY, false)}

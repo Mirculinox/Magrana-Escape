@@ -30,6 +30,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const urlTheme = new URLSearchParams(window.location.search).get('theme');
+    if (urlTheme === 'dark' || urlTheme === 'light') return urlTheme;
     const saved = localStorage.getItem('magrana_escape_theme') || localStorage.getItem('magrana_theme');
     return saved === 'dark' ? 'dark' : 'light';
   });
@@ -47,7 +49,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const handleMessage = async (event: MessageEvent) => {
-      if (event.data?.type === 'MAGRANA_THEME') {
+      if (event.data?.type === 'MAGRANA_THEME' || event.data?.type === 'MAGRANA_THEME_CHANGE') {
         const nextTheme = event.data?.theme === 'dark' ? 'dark' : 'light';
         setTheme(nextTheme);
       }

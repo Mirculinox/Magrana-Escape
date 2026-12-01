@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Check, Copy, Sparkles, Upload, X } from 'lucide-react';
 import { supabase } from '../utils/supabase';
 import { THEME_SKINS } from '../utils/skins';
+import { copyTextSafe } from '../utils/clipboard';
 import type { ThemeSkin } from '../types/escape';
 
 interface AiEscapeModalProps {
@@ -105,9 +106,13 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
   }, [themeIdea, subject, notes, skin, sceneCount, timeLimit, includeDarkRoom, includeMinigames, isCollaborative]);
 
   const handleCopyPrompt = async () => {
-    await navigator.clipboard.writeText(generatedPrompt);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    const ok = await copyTextSafe(generatedPrompt);
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } else {
+      window.prompt('Copia manualmente el prompt para la IA:', generatedPrompt);
+    }
   };
 
   const handleImportJson = async () => {

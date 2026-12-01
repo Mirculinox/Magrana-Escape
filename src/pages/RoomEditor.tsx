@@ -21,6 +21,7 @@ import { useAuth } from '../context/AuthContext';
 import { THEME_SKINS, getSkin } from '../utils/skins';
 import { uploadSceneImage } from '../utils/imageUpload';
 import { validateEscapeGraph, type SecretLite } from '../utils/graphValidator';
+import { copyTextSafe } from '../utils/clipboard';
 import { MINIGAME_CATALOG } from '../components/minigames/types';
 import type {
   ChallengeType,
@@ -521,18 +522,31 @@ export default function RoomEditor() {
                         <button
                           type="button"
                           onClick={async () => {
-                            await navigator.clipboard.writeText(activeScene.image_prompt || '');
-                            setCopiedPrompt(true);
-                            setTimeout(() => setCopiedPrompt(false), 1800);
+                            const ok = await copyTextSafe(activeScene.image_prompt || '');
+                            if (ok) {
+                              setCopiedPrompt(true);
+                              showToast('Prompt de imagen copiado');
+                              setTimeout(() => setCopiedPrompt(false), 1800);
+                            } else {
+                              window.prompt('Copia manualmente el prompt de la imagen:', activeScene.image_prompt || '');
+                            }
                           }}
                           className="px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                         >
                           {copiedPrompt ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                          <span>{copiedPrompt ? 'Prompt copiado' : 'Prompt imagen IA'}</span>
+                          <span>{copiedPrompt ? 'Prompt copiado' : 'Copiar prompt imagen IA'}</span>
                         </button>
                       )}
                     </div>
                   </div>
+
+                  {activeScene.image_prompt && (
+                    <div className="p-2.5 rounded-xl bg-slate-950/70 border border-amber-400/25 flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-amber-200/90 select-all line-clamp-2">
+                        <strong className="text-amber-300">Prompt IA:</strong> {activeScene.image_prompt}
+                      </span>
+                    </div>
+                  )}
 
                   {/* Lienzo interactivo para colocar hotspots */}
                   <div className="space-y-2">

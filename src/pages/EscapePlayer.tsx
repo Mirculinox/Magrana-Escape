@@ -694,9 +694,9 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
         <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Link
-              to="/"
+              to={isTeacherPreview && previewRoomId ? `/editor/${previewRoomId}` : '/'}
               className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white shrink-0"
-              title="Salir al inicio"
+              title={isTeacherPreview ? 'Volver al editor' : 'Salir al inicio'}
             >
               <ArrowLeft className="w-4 h-4" />
             </Link>
@@ -960,8 +960,8 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
 
       {/* Modal Narrativa Inicial */}
       {showIntro && room.intro_story && (
-        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className={`max-w-lg w-full rounded-3xl border p-7 space-y-5 shadow-2xl animate-fade-in ${skinMeta.panelBg} ${skinMeta.panelBorder}`}>
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className={`max-w-lg w-full max-h-[90vh] overflow-y-auto rounded-3xl border p-7 space-y-5 shadow-2xl animate-fade-in ${skinMeta.panelBg} ${skinMeta.panelBorder}`}>
             <div className="text-center space-y-2">
               <div className="text-5xl">{skinMeta.icon}</div>
               <h2 className="text-xl sm:text-2xl font-black text-white">{room.title}</h2>
@@ -1013,11 +1013,11 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
       {rewardModal && (
         <div
           onClick={() => setRewardModal(null)}
-          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className={`max-w-md w-full rounded-3xl border p-6 space-y-4 shadow-2xl animate-fade-in ${skinMeta.panelBg} ${skinMeta.panelBorder}`}
+            className={`max-w-md w-full max-h-[90vh] overflow-y-auto rounded-3xl border p-6 space-y-4 shadow-2xl animate-fade-in ${skinMeta.panelBg} ${skinMeta.panelBorder}`}
           >
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-base font-black text-white">{rewardModal.title}</h3>
