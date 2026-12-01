@@ -423,7 +423,14 @@ export default function RoomEditor() {
   }
 
   const skinMeta = getSkin(room.theme_skin);
-  const activeSecret = activeHotspot ? secrets[activeHotspot.id] : null;
+  const activeSecret: FullSecret | null = activeHotspot
+    ? secrets[activeHotspot.id] || {
+        hotspot_id: activeHotspot.id,
+        solution_config: {},
+        hints: [],
+        reward_payload: {},
+      }
+    : null;
   const errCount = validation.issues.filter((i) => i.level === 'error').length;
   const warnCount = validation.issues.filter((i) => i.level === 'warning').length;
 
@@ -1068,132 +1075,219 @@ export default function RoomEditor() {
                   </div>
 
                   {/* Configuración específica del reto + solución secreta */}
-                  {(activeHotspot.action_type === 'challenge' || activeHotspot.action_type === 'exit') && (
-                    <div className="p-3 rounded-xl bg-slate-950/80 border border-white/10 space-y-2.5 text-xs">
-                      <textarea
-                        rows={2}
-                        value={activeHotspot.public_config?.prompt || ''}
-                        onChange={(e) =>
-                          updateHotspot(activeHotspot.id, {
-                            public_config: { ...(activeHotspot.public_config || {}), prompt: e.target.value },
-                          })
-                        }
-                        placeholder="Enunciado visible para el alumno..."
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-white"
-                      />
+                  {(activeHotspot.action_type === 'challenge' || activeHotspot.action_type === 'exit') && (() => {
+                    const cType = activeHotspot.challenge_type || 'numeric';
+                    const sc = activeSecret.solution_config || {};
+                    const numericVal = String(sc.code ?? sc.pin ?? sc.answer ?? sc.solution ?? '');
+                    const wordList: string[] = Array.isArray(sc.accepted_words)
+                      ? sc.accepted_words.map(String)
+                      : Array.isArray(sc.words)
+                      ? sc.words.map(String)
+                      : [sc.word, sc.password, sc.answer, sc.solution, sc.code]
+                          .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
+                          .map(String);
 
-                      {activeHotspot.challenge_type === 'numeric' && (
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-emerald-300 shrink-0">Código secreto:</span>
-                          <input
-                            type="text"
-                            value={activeSecret.solution_config?.code || ''}
-                            onChange={(e) => {
-                              const digits = e.target.value.replace(/\D/g, '').slice(0, 8);
-                              updateSecret(activeHotspot.id, {
-                                solution_config: { ...(activeSecret.solution_config || {}), code: digits },
-                              });
-                              updateHotspot(activeHotspot.id, {
-                                public_config: { ...(activeHotspot.public_config || {}), digits: Math.max(3, digits.length) },
-                              });
-                            }}
-                            placeholder="Ej. 4827"
-                            className="flex-1 px-2.5 py-1 rounded-lg bg-slate-900 border border-emerald-400/40 font-mono font-black text-emerald-300"
-                          />
-                        </div>
-                      )}
+                    return (
+                      <div className="p-3 rounded-xl bg-slate-950/80 border border-white/10 space-y-2.5 text-xs">
+                        <textarea
+                          rows={2}
+                          value={activeHotspot.public_config?.prompt || ''}
+                          onChange={(e) =>
+                            updateHotspot(activeHotspot.id, {
+                              public_config: { ...(activeHotspot.public_config || {}), prompt: e.target.value },
+                            })
+                          }
+                          placeholder="Enunciado visible para el alumno..."
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-white"
+                        />
 
-                      {activeHotspot.challenge_type === 'word' && (
-                        <label className="block space-y-1">
-                          <span className="font-bold text-emerald-300">Palabras válidas (separadas por coma):</span>
-                          <input
-                            type="text"
-                            value={(activeSecret.solution_config?.accepted_words || []).join(', ')}
-                            onChange={(e) =>
-                              updateSecret(activeHotspot.id, {
-                                solution_config: {
-                                  ...(activeSecret.solution_config || {}),
-                                  accepted_words: e.target.value
-                                    .split(',')
-                                    .map((w) => w.trim())
-                                    .filter(Boolean),
-                                },
-                              })
-                            }
-                            placeholder="mitocondria, mitocondrias"
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-emerald-400/40 text-emerald-200 font-bold"
-                          />
-                        </label>
-                      )}
+                        {cType === 'numeric' && (
+                          <div className="space-y-1">
+                            <span className="font-bold text-emerald-300 block">🔑 Código numérico / PIN del candado:</span>
+                            <input
+                              type="text"
+                              value={numericVal}
+                              onChange={(e) => {
+                                const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                                updateSecret(activeHotspot.id, {
+                                  solution_config: { ...sc, code: digits },
+                                });
+                                updateHotspot(activeHotspot.id, {
+                                  challenge_type: 'numeric',
+                                  public_config: { ...(activeHotspot.public_config || {}), digits: Math.max(3, digits.length) },
+                                });
+                              }}
+                              placeholder="Ej. 4827"
+                              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-emerald-400/40 font-mono text-sm font-black tracking-widest text-emerald-300"
+                            />
+                          </div>
+                        )}
 
-                      {activeHotspot.challenge_type === 'sequence' && (
-                        <label className="block space-y-1">
-                          <span className="font-bold text-emerald-300">Secuencia direccional (U, D, L, R separados por coma):</span>
-                          <input
-                            type="text"
-                            value={(activeSecret.solution_config?.sequence || []).join(',')}
-                            onChange={(e) => {
-                              const arr = e.target.value
-                                .toUpperCase()
-                                .split(/[,\s]+/)
-                                .filter((x) => ['U', 'D', 'L', 'R'].includes(x));
-                              updateSecret(activeHotspot.id, {
-                                solution_config: { ...(activeSecret.solution_config || {}), sequence: arr },
-                              });
-                              updateHotspot(activeHotspot.id, {
-                                public_config: {
-                                  ...(activeHotspot.public_config || {}),
-                                  sequence_mode: 'directions',
-                                  sequence_length: Math.max(2, arr.length),
-                                },
-                              });
-                            }}
-                            placeholder="U,R,D,L"
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-emerald-400/40 font-mono font-bold text-emerald-200"
-                          />
-                        </label>
-                      )}
+                        {cType === 'word' && (
+                          <label className="block space-y-1">
+                            <span className="font-bold text-emerald-300">🔑 Contraseña / Palabras válidas (separadas por coma):</span>
+                            <input
+                              type="text"
+                              key={`word-${activeHotspot.id}`}
+                              defaultValue={wordList.join(', ')}
+                              onBlur={(e) => {
+                                const words = e.target.value
+                                  .split(',')
+                                  .map((w) => w.trim())
+                                  .filter(Boolean);
+                                updateSecret(activeHotspot.id, {
+                                  solution_config: { ...sc, accepted_words: words },
+                                });
+                              }}
+                              onChange={(e) => {
+                                const words = e.target.value
+                                  .split(',')
+                                  .map((w) => w.trim())
+                                  .filter(Boolean);
+                                updateSecret(activeHotspot.id, {
+                                  solution_config: { ...sc, accepted_words: words },
+                                });
+                              }}
+                              placeholder="Ej. mitocondria, mitocondrias"
+                              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-emerald-400/40 text-emerald-200 font-bold"
+                            />
+                            <span className="text-[10px] text-slate-400 block">
+                              No distingue mayúsculas ni tildes al validar al alumno.
+                            </span>
+                          </label>
+                        )}
 
-                      {activeHotspot.challenge_type === 'minigame' && (
-                        <div className="grid grid-cols-2 gap-2">
-                          <select
-                            value={activeHotspot.public_config?.minigame_kind || 'dino_jump'}
-                            onChange={(e) =>
-                              updateHotspot(activeHotspot.id, {
-                                public_config: {
-                                  ...(activeHotspot.public_config || {}),
-                                  minigame_kind: e.target.value as MinigameKind,
-                                },
-                              })
-                            }
-                            className="px-2 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-white font-bold"
-                          >
-                            {MINIGAME_CATALOG.map((m) => (
-                              <option key={m.kind} value={m.kind}>
-                                {m.icon} {m.title}
-                              </option>
-                            ))}
-                          </select>
-                          <select
-                            value={activeHotspot.public_config?.minigame_difficulty || 'normal'}
-                            onChange={(e) =>
-                              updateHotspot(activeHotspot.id, {
-                                public_config: {
-                                  ...(activeHotspot.public_config || {}),
-                                  minigame_difficulty: e.target.value as 'easy' | 'normal' | 'hard',
-                                },
-                              })
-                            }
-                            className="px-2 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-white font-bold"
-                          >
-                            <option value="easy">Fácil</option>
-                            <option value="normal">Normal</option>
-                            <option value="hard">Difícil</option>
-                          </select>
-                        </div>
-                      )}
-                    </div>
-                  )}
+                        {cType === 'quiz' && (
+                          <div className="space-y-2">
+                            <span className="font-bold text-emerald-300 block">📝 Opciones del test (marca la correcta):</span>
+                            {((activeHotspot.public_config?.options as string[]) || ['Opción A', 'Opción B', 'Opción C']).map(
+                              (opt, idx) => (
+                                <div key={idx} className="flex items-center gap-1.5">
+                                  <input
+                                    type="radio"
+                                    name={`quiz-correct-${activeHotspot.id}`}
+                                    checked={Number(sc.correct_index ?? 0) === idx}
+                                    onChange={() =>
+                                      updateSecret(activeHotspot.id, {
+                                        solution_config: { ...sc, correct_index: idx },
+                                      })
+                                    }
+                                    className="accent-emerald-400 cursor-pointer"
+                                    title="Marcar como respuesta correcta"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={opt}
+                                    onChange={(e) => {
+                                      const next = [
+                                        ...((activeHotspot.public_config?.options as string[]) || [
+                                          'Opción A',
+                                          'Opción B',
+                                          'Opción C',
+                                        ]),
+                                      ];
+                                      next[idx] = e.target.value;
+                                      updateHotspot(activeHotspot.id, {
+                                        public_config: { ...(activeHotspot.public_config || {}), options: next },
+                                      });
+                                    }}
+                                    className="flex-1 px-2 py-1 rounded-lg bg-slate-900 border border-white/15 text-white text-xs"
+                                  />
+                                </div>
+                              )
+                            )}
+                          </div>
+                        )}
+
+                        {cType === 'item' && (
+                          <label className="block space-y-1">
+                            <span className="font-bold text-emerald-300">🔑 ID del objeto necesario:</span>
+                            <input
+                              type="text"
+                              value={String(sc.required_item_id || activeHotspot.required_item_id || '')}
+                              onChange={(e) => {
+                                const val = e.target.value.trim();
+                                updateSecret(activeHotspot.id, {
+                                  solution_config: { ...sc, required_item_id: val },
+                                });
+                                updateHotspot(activeHotspot.id, { required_item_id: val || null });
+                              }}
+                              placeholder="Ej. llave_roja"
+                              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-emerald-400/40 font-mono text-emerald-200 font-bold"
+                            />
+                          </label>
+                        )}
+
+                        {cType === 'sequence' && (
+                          <label className="block space-y-1">
+                            <span className="font-bold text-emerald-300">🧭 Secuencia direccional (U, D, L, R separados por coma):</span>
+                            <input
+                              type="text"
+                              key={`seq-${activeHotspot.id}`}
+                              defaultValue={(sc.sequence || []).join(',')}
+                              onChange={(e) => {
+                                const arr = e.target.value
+                                  .toUpperCase()
+                                  .split(/[,\s]+/)
+                                  .filter((x) => ['U', 'D', 'L', 'R'].includes(x));
+                                updateSecret(activeHotspot.id, {
+                                  solution_config: { ...sc, sequence: arr },
+                                });
+                                updateHotspot(activeHotspot.id, {
+                                  public_config: {
+                                    ...(activeHotspot.public_config || {}),
+                                    sequence_mode: 'directions',
+                                    sequence_length: Math.max(2, arr.length),
+                                  },
+                                });
+                              }}
+                              placeholder="U,R,D,L"
+                              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-emerald-400/40 font-mono font-bold text-emerald-200"
+                            />
+                          </label>
+                        )}
+
+                        {cType === 'minigame' && (
+                          <div className="grid grid-cols-2 gap-2">
+                            <select
+                              value={activeHotspot.public_config?.minigame_kind || 'dino_jump'}
+                              onChange={(e) =>
+                                updateHotspot(activeHotspot.id, {
+                                  public_config: {
+                                    ...(activeHotspot.public_config || {}),
+                                    minigame_kind: e.target.value as MinigameKind,
+                                  },
+                                })
+                              }
+                              className="px-2 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-white font-bold"
+                            >
+                              {MINIGAME_CATALOG.map((m) => (
+                                <option key={m.kind} value={m.kind}>
+                                  {m.icon} {m.title}
+                                </option>
+                              ))}
+                            </select>
+                            <select
+                              value={activeHotspot.public_config?.minigame_difficulty || 'normal'}
+                              onChange={(e) =>
+                                updateHotspot(activeHotspot.id, {
+                                  public_config: {
+                                    ...(activeHotspot.public_config || {}),
+                                    minigame_difficulty: e.target.value as 'easy' | 'normal' | 'hard',
+                                  },
+                                })
+                              }
+                              className="px-2 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-white font-bold"
+                            >
+                              <option value="easy">Fácil</option>
+                              <option value="normal">Normal</option>
+                              <option value="hard">Difícil</option>
+                            </select>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* Recompensa / Pista / Objeto entregado */}
                   <div className="p-3 rounded-xl bg-slate-950/60 border border-white/10 space-y-2 text-xs">
