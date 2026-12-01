@@ -196,7 +196,8 @@ export default function LiveControlRoom() {
 
   const handleAwardEdukardCoins = async (runItem: EscapeRun) => {
     if (!session?.edukard_room_id) return;
-    const coins = runItem.status === 'escaped' ? 25 : 15;
+    const baseCoins = Math.max(5, Number(room?.grading_config?.edukard_coins_reward ?? 25));
+    const coins = runItem.status === 'escaped' ? baseCoins : Math.max(5, Math.round(baseCoins * 0.6));
     for (const m of runItem.members || []) {
       await supabase.rpc('edukard_award_coins', {
         p_room_id: session.edukard_room_id,
@@ -212,6 +213,22 @@ export default function LiveControlRoom() {
     await supabase.from('escape_runs').update({ edukard_rewarded: true }).eq('id', runItem.id);
     setRuns((prev) => prev.map((r) => (r.id === runItem.id ? { ...r, edukard_rewarded: true } : r)));
     showToast(`+${coins} 🪙 enviados a ${runItem.team_name}`);
+  };
+
+  const handleAwardAllEdukardCoins = async () => {
+    if (!session?.edukard_room_id) return;
+    const pending = runs.filter((r) => !r.edukard_rewarded);
+    if (pending.length === 0) return showToast('Todos los equipos ya recibieron sus monedas');
+    for (const r of pending) {
+      await handleAwardEdukardCoins(r);
+    }
+    showToast(`Monedas Edukard enviadas a ${pending.length} equipo(s)`);
+  };
+
+  const handleManualScoreChange = async (runItem: EscapeRun, rawVal: string) => {
+    const val = rawVal.trim() === '' ? null : Math.max(0, Math.min(room?.grading_config?.max_score || 10, Number(rawVal)));
+    setRuns((prev) => prev.map((r) => (r.id === runItem.id ? { ...r, score: val } : r)));
+    await supabase.from('escape_runs').update({ score: val }).eq('id', runItem.id);
   };
 
   if (loading) {
@@ -551,6 +568,19 @@ export default function LiveControlRoom() {
                               {r.score}/{room.grading_config.max_score}
                             </span>
                           )}
+                          {(room.grading_config?.evaluation_style || (room.grading_mode === 'graded' ? 'graded' : 'manual')) === 'manual' && (
+                            <input
+                              type="number"
+                              step="0.5"
+                              min={0}
+                              max={room.grading_config?.max_score || 10}
+                              value={r.score ?? ''}
+                              onChange={(e) => handleManualScoreChange(r, e.target.value)}
+                              placeholder="Nota"
+                              title="Nota manual del docente"
+                              className="w-16 px-2 py-0.5 rounded-lg bg-slate-950 border border-white/15 text-center text-xs font-bold text-white"
+                            />
+                          )}
                           {session.edukard_room_id && !r.edukard_rewarded && (
                             <button
                               type="button"
@@ -586,10 +616,27 @@ export default function LiveControlRoom() {
 
           {/* Analítica pedagógica */}
           <aside className="lg:col-span-4 rounded-2xl bg-slate-900 border border-white/10 p-5 space-y-3">
-            <h2 className="text-sm font-black text-white flex items-center gap-2">
-              <BarChart3 className="w-4 h-4 text-sky-400" />
-              <span>Analítica Pedagógica (Dónde fallan más)</span>
-            </h2>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h2 className="text-sm font-black text-white flex items-center gap-2">
+                <BarChart3 className="w-4 h-4 text-sky-400" />
+                <span>Analítica Pedagógica</span>
+              </h2>
+              {session.edukard_room_id && runs.some((r) => !r.edukard_rewarded) && (
+                <button
+                  type="button"
+                  onClick={handleAwardAllEdukardCoins}
+                  className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Coins className="w-3.5 h-3.5" />
+                  <span>Dar 🪙 a todos</span>
+                </button>
+              )}
+            </div>
+            {(room.grading_config?.evaluation_style || 'manual') === 'formative' && (
+              <div className="px-2.5 py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/30 text-sky-200 text-[11px] font-bold">
+                🎯 Modo Formativo: el alumnado no ve nota; usa esta tabla para reforzar los conceptos con más fallos.
+              </div>
+            )}
 
             {challengeStats.length === 0 ? (
               <p className="text-xs text-slate-400 py-4">

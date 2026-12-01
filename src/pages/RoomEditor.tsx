@@ -32,8 +32,8 @@ import type {
   EscapeHotspot,
   EscapeRoom,
   EscapeScene,
+  EvaluationStyle,
   ExplorationMode,
-  GradingMode,
   HotspotActionType,
   LightingMode,
   MinigameKind,
@@ -452,7 +452,12 @@ export default function RoomEditor() {
                 <h1 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">{room.title}</h1>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {scenes.length} escenas · {hotspots.length} hotspots · {room.grading_mode === 'graded' ? 'Evaluado' : 'Lúdico'}
+                {scenes.length} escenas · {hotspots.length} hotspots ·{' '}
+                {(room.grading_config?.evaluation_style || (room.grading_mode === 'graded' ? 'graded' : 'manual')) === 'graded'
+                  ? 'Evaluado'
+                  : (room.grading_config?.evaluation_style || 'manual') === 'formative'
+                  ? 'Formativo'
+                  : 'Manual'}
               </p>
             </div>
           </div>
@@ -1526,15 +1531,65 @@ export default function RoomEditor() {
                 />
               </label>
               <label className="space-y-1 font-bold text-slate-300">
-                <span>Evaluación</span>
+                <span>Tipo de evaluación</span>
                 <select
-                  value={room.grading_mode}
-                  onChange={(e) => setRoom({ ...room, grading_mode: e.target.value as GradingMode })}
+                  value={room.grading_config?.evaluation_style || (room.grading_mode === 'graded' ? 'graded' : 'manual')}
+                  onChange={(e) => {
+                    const style = e.target.value as EvaluationStyle;
+                    setRoom({
+                      ...room,
+                      grading_mode: style === 'graded' ? 'graded' : 'fun',
+                      grading_config: {
+                        ...(room.grading_config || {
+                          max_score: 10,
+                          escape_bonus: 1,
+                          hint_penalty_points: 0.25,
+                          hint_penalty_seconds: 0,
+                          wrong_attempt_cooldown_after: 3,
+                          cooldown_seconds: 20,
+                          grade_minigames: false,
+                        }),
+                        evaluation_style: style,
+                        grade_minigames: false,
+                      },
+                    });
+                  }}
                   className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white"
                 >
-                  <option value="graded">📊 Evaluado (nota proporcional en Control)</option>
-                  <option value="fun">🎉 Puramente lúdico (sin nota)</option>
+                  <option value="graded">📊 Evaluado (nota 0–10 automática solo sobre temario)</option>
+                  <option value="manual">📝 Manual (sin nota automática, evalúa el docente)</option>
+                  <option value="formative">🎯 Formativo (sin nota al alumno, analítica al docente)</option>
                 </select>
+                <span className="text-[10px] font-normal text-slate-400 block">
+                  Los minijuegos arcade nunca cuentan para la nota. En los 3 modos el alumnado gana monedas Edukard si vinculas sala al lanzar.
+                </span>
+              </label>
+              <label className="space-y-1 font-bold text-slate-300">
+                <span>Monedas Edukard al completar (🪙)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={500}
+                  value={room.grading_config?.edukard_coins_reward ?? 25}
+                  onChange={(e) =>
+                    setRoom({
+                      ...room,
+                      grading_config: {
+                        ...(room.grading_config || {
+                          max_score: 10,
+                          escape_bonus: 1,
+                          hint_penalty_points: 0.25,
+                          hint_penalty_seconds: 0,
+                          wrong_attempt_cooldown_after: 3,
+                          cooldown_seconds: 20,
+                          grade_minigames: false,
+                        }),
+                        edukard_coins_reward: Math.max(0, Number(e.target.value) || 0),
+                      },
+                    })
+                  }
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white font-bold"
+                />
               </label>
               <label className="space-y-1 font-bold text-slate-300">
                 <span>Modo colaborativo</span>
@@ -1580,6 +1635,10 @@ export default function RoomEditor() {
                     theme_skin: room.theme_skin,
                     time_limit_minutes: room.time_limit_minutes,
                     grading_mode: room.grading_mode,
+                    grading_config: {
+                      ...(room.grading_config || {}),
+                      grade_minigames: false,
+                    } as any,
                     collab_mode: room.collab_mode,
                     exploration_mode: room.exploration_mode,
                     allow_pairs: room.allow_pairs,

@@ -2,6 +2,7 @@ export type ThemeSkin = 'lab' | 'cyber' | 'mystery' | 'scifi' | 'adventure' | 'c
 export type ExplorationMode = 'guided' | 'detective';
 export type CollabMode = 'none' | 'roles' | 'class_gates';
 export type GradingMode = 'graded' | 'fun';
+export type EvaluationStyle = 'manual' | 'graded' | 'formative';
 export type LightingMode = 'normal' | 'dark_flashlight' | 'uv_light';
 
 export type HotspotActionType =
@@ -30,6 +31,8 @@ export type MinigameKind =
   | 'virus_dodge';
 
 export interface GradingConfig {
+  evaluation_style?: EvaluationStyle;
+  edukard_coins_reward?: number;
   max_score: number;
   escape_bonus: number;
   hint_penalty_points: number;
