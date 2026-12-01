@@ -1,0 +1,956 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import confetti from 'canvas-confetti';
+import {
+  ArrowLeft,
+  Backpack,
+  Clock,
+  Eye,
+  Lightbulb,
+  MapPin,
+  RotateCcw,
+  Trophy,
+  Users,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import { supabase } from '../utils/supabase';
+import { getSkin } from '../utils/skins';
+import { escapeSound } from '../utils/sound';
+import { DEMO_ESCAPE_BUNDLE } from '../utils/demoEscape';
+import SceneViewport from '../components/SceneViewport';
+import ChallengeModal from '../components/ChallengeModal';
+import type {
+  EscapeHotspot,
+  EscapeRoom,
+  EscapeRun,
+  EscapeScene,
+  EscapeSession,
+  RewardPayload,
+} from '../types/escape';
+
+function normalizeSpanish(s: string): string {
+  return String(s || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+}
+
+function formatClock(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  const mm = Math.floor(s / 60);
+  const ss = s % 60;
+  return `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+}
+
+export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
+  const { pin } = useParams<{ pin: string }>();
+  const cleanPin = (pin || '').trim().toUpperCase();
+
+  const [loading, setLoading] = useState(!isDemo);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Join form (for real PIN sessions)
+  const [teamName, setTeamName] = useState(() => localStorage.getItem('magrana_escape_team') || '');
+  const [partnerName, setPartnerName] = useState('');
+  const [joined, setJoined] = useState(isDemo);
+  const [joining, setJoining] = useState(false);
+
+  // Core state
+  const [room, setRoom] = useState<EscapeRoom | null>(isDemo ? DEMO_ESCAPE_BUNDLE.room : null);
+  const [session, setSession] = useState<EscapeSession | null>(null);
+  const [scenes, setScenes] = useState<EscapeScene[]>(isDemo ? DEMO_ESCAPE_BUNDLE.scenes : []);
+  const [hotspots, setHotspots] = useState<EscapeHotspot[]>(isDemo ? DEMO_ESCAPE_BUNDLE.hotspots : []);
+  const [run, setRun] = useState<EscapeRun | null>(() =>
+    isDemo
+      ? {
+          id: 'demo-run',
+          session_id: 'demo-session',
+          room_id: DEMO_ESCAPE_BUNDLE.room.id,
+          run_key: 'demo',
+          team_name: 'Modo Demo',
+          assigned_role_key: null,
+          members: [{ student_key: 'demo', name: 'Explorador/a' }],
+          current_scene_id: DEMO_ESCAPE_BUNDLE.scenes[0].id,
+          inventory: [],
+          solved_hotspot_ids: [],
+          inspected_hotspot_ids: [],
+          unlocked_rewards: {},
+          unlocked_hints: {},
+          hints_used_count: 0,
+          wrong_attempts_count: 0,
+          minigame_fails: {},
+          cooldown_until: {},
+          penalty_seconds: 0,
+          elapsed_seconds: 0,
+          status: 'in_progress',
+          score: null,
+          edukard_rewarded: false,
+          started_at: new Date().toISOString(),
+          finished_at: null,
+        }
+      : null
+  );
+
+  // UI interaction state
+  const [showIntro, setShowIntro] = useState(true);
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [activeChallengeHs, setActiveChallengeHs] = useState<EscapeHotspot | null>(null);
+  const [challengeFeedback, setChallengeFeedback] = useState<{ kind: 'error' | 'info' | 'success'; text: string } | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [rewardModal, setRewardModal] = useState<{ title: string; reward: RewardPayload } | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [muted, setMuted] = useState(true);
+  const [debugRevealAll, setDebugRevealAll] = useState(false);
+  const [nowTick, setNowTick] = useState(Date.now());
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 3200);
+  }, []);
+
+  // Load session info when entering /play/:pin
+  useEffect(() => {
+    if (isDemo || !cleanPin) return;
+    let active = true;
+    const loadSessionPreview = async () => {
+      setLoading(true);
+      setErrorMsg(null);
+      try {
+        const { data: sess, error: sErr } = await supabase
+          .from('escape_sessions')
+          .select('*')
+          .eq('pin_code', cleanPin)
+          .maybeSingle();
+
+        if (sErr || !sess) {
+          if (active) setErrorMsg(`No se encontró ninguna sesión activa con el PIN ${cleanPin}.`);
+          return;
+        }
+        const [{ data: rm }, { data: scs }, { data: hss }] = await Promise.all([
+          supabase.from('escape_rooms').select('*').eq('id', sess.room_id).single(),
+          supabase.from('escape_scenes').select('*').eq('room_id', sess.room_id).order('order_index', { ascending: true }),
+          supabase.from('escape_hotspots').select('*').eq('room_id', sess.room_id).order('order_index', { ascending: true }),
+        ]);
+
+        if (!active) return;
+        setSession(sess as EscapeSession);
+        setRoom(rm as EscapeRoom);
+        setScenes((scs || []) as EscapeScene[]);
+        setHotspots((hss || []) as EscapeHotspot[]);
+      } catch (err: any) {
+        if (active) setErrorMsg(err?.message || 'Error al cargar el Escape Room');
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    loadSessionPreview();
+    return () => {
+      active = false;
+    };
+  }, [isDemo, cleanPin]);
+
+  // Realtime listener for live session updates (pause, +5 min, global hint, collab fragments)
+  useEffect(() => {
+    if (isDemo || !session?.id) return;
+    const channel = supabase
+      .channel(`escape-session-${session.id}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'escape_sessions', filter: `id=eq.${session.id}` },
+        (payload) => {
+          setSession(payload.new as EscapeSession);
+        }
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [isDemo, session?.id]);
+
+  // Clock tick every second
+  useEffect(() => {
+    const id = setInterval(() => setNowTick(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const handleJoinRealSession = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cleanPin || !teamName.trim() || joining) return;
+    setJoining(true);
+    try {
+      localStorage.setItem('magrana_escape_team', teamName.trim());
+      const normKey = normalizeSpanish(teamName);
+      const members = [
+        { student_key: `guest:${normKey}`, name: teamName.trim() },
+        ...(partnerName.trim()
+          ? [{ student_key: `guest:${normalizeSpanish(partnerName)}`, name: partnerName.trim() }]
+          : []),
+      ];
+      const displayTeam = partnerName.trim()
+        ? `${teamName.trim()} y ${partnerName.trim()}`
+        : teamName.trim();
+
+      const { data, error } = await supabase.rpc('escape_join_session', {
+        p_pin_code: cleanPin,
+        p_run_key: `team:${normKey}`,
+        p_team_name: displayTeam,
+        p_members: members,
+      });
+
+      if (error) {
+        alert(error.message);
+        return;
+      }
+      setSession(data.session as EscapeSession);
+      setRoom(data.room as EscapeRoom);
+      setRun(data.run as EscapeRun);
+      setJoined(true);
+    } finally {
+      setJoining(false);
+    }
+  };
+
+  const currentScene = useMemo(() => {
+    if (!scenes.length) return null;
+    return scenes.find((s) => s.id === run?.current_scene_id) || scenes.find((s) => s.is_start) || scenes[0];
+  }, [scenes, run?.current_scene_id]);
+
+  const parentScene = useMemo(() => {
+    if (!currentScene?.parent_scene_id) return null;
+    return scenes.find((s) => s.id === currentScene.parent_scene_id) || null;
+  }, [scenes, currentScene]);
+
+  const currentSceneHotspots = useMemo(() => {
+    if (!currentScene) return [];
+    return hotspots.filter((h) => h.scene_id === currentScene.id);
+  }, [hotspots, currentScene]);
+
+  const mainRooms = useMemo(() => scenes.filter((s) => !s.parent_scene_id), [scenes]);
+
+  const skinMeta = getSkin(room?.theme_skin);
+
+  // Remaining time calculation
+  const remainingSeconds = useMemo(() => {
+    if (!room || !run || room.time_limit_minutes <= 0) return null;
+    const totalSec = room.time_limit_minutes * 60 + (session?.extra_seconds || 0);
+    const refMs = run.finished_at ? new Date(run.finished_at).getTime() : nowTick;
+    const elapsed = Math.floor((refMs - new Date(run.started_at).getTime()) / 1000) + (run.penalty_seconds || 0);
+    return Math.max(0, totalSec - elapsed);
+  }, [room, run, session?.extra_seconds, nowTick]);
+
+  // --- DEMO LOCAL RESOLVERS (identical behavior to Supabase RPCs) ---
+  const handleDemoInspect = (hs: EscapeHotspot) => {
+    if (!run) return;
+    const solvedSet = new Set(run.solved_hotspot_ids);
+    const missingPrereq = (hs.required_hotspot_ids || []).find((id) => !solvedSet.has(id));
+    if (missingPrereq) {
+      escapeSound.playError();
+      showToast(hs.public_config?.locked_message || 'Todavía falta resolver algo antes de entrar aquí.');
+      return;
+    }
+    if (hs.required_item_id && !run.inventory.some((it) => it.id === hs.required_item_id)) {
+      escapeSound.playError();
+      showToast(hs.public_config?.locked_message || 'Necesitas un objeto concreto de tu inventario.');
+      return;
+    }
+
+    const secret = DEMO_ESCAPE_BUNDLE.secrets[hs.id];
+    const reward = secret?.reward_payload || {};
+    let nextInv = [...run.inventory];
+    if (reward.grant_item && !nextInv.some((it) => it.id === reward.grant_item!.id)) {
+      nextInv.push(reward.grant_item);
+      escapeSound.playPickup();
+    } else {
+      escapeSound.playClick();
+    }
+
+    const nextSolved =
+      (hs.action_type === 'pickup' || hs.action_type === 'clue') && !solvedSet.has(hs.id)
+        ? [...run.solved_hotspot_ids, hs.id]
+        : run.solved_hotspot_ids;
+
+    setRun({
+      ...run,
+      inventory: nextInv,
+      solved_hotspot_ids: nextSolved,
+      inspected_hotspot_ids: run.inspected_hotspot_ids.includes(hs.id)
+        ? run.inspected_hotspot_ids
+        : [...run.inspected_hotspot_ids, hs.id],
+      current_scene_id: hs.action_type === 'portal' && hs.target_scene_id ? hs.target_scene_id : run.current_scene_id,
+      unlocked_rewards: { ...run.unlocked_rewards, [hs.id]: reward },
+    });
+
+    if (reward.message || reward.clue_text || reward.grant_item) {
+      setRewardModal({ title: hs.title, reward });
+    }
+  };
+
+  const handleDemoSubmitChallenge = (hs: EscapeHotspot, answer: Record<string, any>) => {
+    if (!run || !room) return;
+    const secret = DEMO_ESCAPE_BUNDLE.secrets[hs.id];
+    const sol = secret?.solution_config || {};
+    let ok = false;
+
+    if (hs.challenge_type === 'numeric') {
+      ok = String(answer.code || '').replace(/\D/g, '') === String(sol.code || '');
+    } else if (hs.challenge_type === 'word') {
+      const norm = normalizeSpanish(answer.word || '');
+      ok = (sol.accepted_words || []).some((w: string) => normalizeSpanish(w) === norm);
+    } else if (hs.challenge_type === 'quiz') {
+      const expected: number[] = sol.correct_indices || [];
+      const given: number[] = answer.answers || [];
+      const hits = expected.filter((c, i) => given[i] === c).length;
+      ok = hits >= (hs.public_config.min_correct || expected.length);
+    } else if (hs.challenge_type === 'sequence') {
+      ok = JSON.stringify(answer.sequence || []) === JSON.stringify(sol.sequence || []);
+    } else if (hs.challenge_type === 'order_match') {
+      ok = JSON.stringify(answer.expected) === JSON.stringify(sol.expected);
+    } else if (hs.challenge_type === 'item') {
+      ok = answer.item_id === hs.required_item_id;
+    }
+
+    if (!ok) {
+      escapeSound.playError();
+      setChallengeFeedback({ kind: 'error', text: 'Incorrecto. Revisa las pistas o busca más información en las salas.' });
+      setRun({ ...run, wrong_attempts_count: run.wrong_attempts_count + 1 });
+      return;
+    }
+
+    const reward = secret?.reward_payload || {};
+    const nextInv = [...run.inventory];
+    if (reward.grant_item && !nextInv.some((it) => it.id === reward.grant_item!.id)) {
+      nextInv.push(reward.grant_item);
+    }
+    const nextSolved = run.solved_hotspot_ids.includes(hs.id)
+      ? run.solved_hotspot_ids
+      : [...run.solved_hotspot_ids, hs.id];
+    const escaped = hs.action_type === 'exit';
+
+    const evalHotspots = hotspots.filter((h) => h.action_type === 'challenge' || h.action_type === 'exit');
+    const solvedEval = evalHotspots.filter((h) => nextSolved.includes(h.id)).length;
+    const maxScore = room.grading_config.max_score || 10;
+    const bonus = room.grading_config.escape_bonus || 1;
+    const pen = room.grading_config.hint_penalty_points || 0.25;
+    const calcScore = Math.max(
+      0,
+      Math.min(
+        maxScore,
+        Math.round(((solvedEval / Math.max(1, evalHotspots.length)) * (maxScore - bonus) + (escaped ? bonus : 0) - run.hints_used_count * pen) * 100) / 100
+      )
+    );
+
+    setRun({
+      ...run,
+      inventory: nextInv,
+      solved_hotspot_ids: nextSolved,
+      unlocked_rewards: { ...run.unlocked_rewards, [hs.id]: reward },
+      status: escaped ? 'escaped' : run.status,
+      finished_at: escaped ? new Date().toISOString() : run.finished_at,
+      score: calcScore,
+    });
+    setActiveChallengeHs(null);
+    setChallengeFeedback(null);
+
+    if (escaped) {
+      escapeSound.playVictory();
+      confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
+    } else {
+      escapeSound.playUnlock();
+      setRewardModal({ title: `✓ ${hs.title}`, reward });
+    }
+  };
+
+  const handleHotspotClick = async (hs: EscapeHotspot) => {
+    if (!run) return;
+    const solved = run.solved_hotspot_ids.includes(hs.id);
+
+    // Si ya fue resuelto y es un portal, navegar directamente
+    if (hs.action_type === 'portal' || hs.action_type === 'clue' || hs.action_type === 'pickup' || hs.action_type === 'collab_gate') {
+      if (isDemo) {
+        handleDemoInspect(hs);
+        return;
+      }
+      const { data, error } = await supabase.rpc('escape_inspect_hotspot', {
+        p_run_id: run.id,
+        p_hotspot_id: hs.id,
+      });
+      if (error) {
+        showToast(error.message);
+        return;
+      }
+      if (!data?.ok) {
+        escapeSound.playError();
+        showToast(data?.message || 'Elemento bloqueado');
+        return;
+      }
+      if (data.run) setRun(data.run as EscapeRun);
+      if (data.reward && (data.reward.message || data.reward.clue_text || data.reward.grant_item)) {
+        escapeSound.playPickup();
+        setRewardModal({ title: hs.title, reward: data.reward });
+      } else {
+        escapeSound.playClick();
+      }
+      return;
+    }
+
+    // Reto o salida
+    if (solved) {
+      const prevReward = run.unlocked_rewards?.[hs.id];
+      if (prevReward) {
+        setRewardModal({ title: `✓ ${hs.title} (resuelto)`, reward: prevReward });
+      } else {
+        showToast(`✓ «${hs.title}» ya está resuelto.`);
+      }
+      return;
+    }
+
+    const solvedSet = new Set(run.solved_hotspot_ids);
+    const missingPrereq = (hs.required_hotspot_ids || []).find((id) => !solvedSet.has(id));
+    if (missingPrereq) {
+      escapeSound.playError();
+      showToast(hs.public_config?.locked_message || 'Aún falta desbloquear algo antes de resolver este reto.');
+      return;
+    }
+
+    escapeSound.playClick();
+    setChallengeFeedback(null);
+    setActiveChallengeHs(hs);
+  };
+
+  const handleSubmitChallenge = async (answer: Record<string, any>, usedItemId?: string | null) => {
+    if (!activeChallengeHs || !run) return;
+    if (isDemo) {
+      handleDemoSubmitChallenge(activeChallengeHs, answer);
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const { data, error } = await supabase.rpc('escape_attempt_challenge', {
+        p_run_id: run.id,
+        p_hotspot_id: activeChallengeHs.id,
+        p_answer: answer,
+        p_used_item_id: usedItemId || selectedItemId || null,
+      });
+      if (error) {
+        setChallengeFeedback({ kind: 'error', text: error.message });
+        return;
+      }
+      if (data?.run) setRun(data.run as EscapeRun);
+      if (!data?.ok) {
+        escapeSound.playError();
+        setChallengeFeedback({ kind: 'error', text: data?.message || 'Solución incorrecta.' });
+        return;
+      }
+      setActiveChallengeHs(null);
+      setChallengeFeedback(null);
+      setSelectedItemId(null);
+      if (data.escaped) {
+        escapeSound.playVictory();
+        confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
+      } else {
+        escapeSound.playUnlock();
+        if (data.reward && (data.reward.message || data.reward.clue_text || data.reward.grant_item)) {
+          setRewardModal({ title: `✓ ${activeChallengeHs.title}`, reward: data.reward });
+        } else {
+          showToast(`✓ ¡«${activeChallengeHs.title}» desbloqueado!`);
+        }
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRequestHint = async () => {
+    if (!activeChallengeHs || !run) return;
+    if (isDemo) {
+      const secret = DEMO_ESCAPE_BUNDLE.secrets[activeChallengeHs.id];
+      const existing = run.unlocked_hints[activeChallengeHs.id] || [];
+      const nextHint = secret?.hints?.[existing.length];
+      if (!nextHint) return;
+      setRun({
+        ...run,
+        unlocked_hints: {
+          ...run.unlocked_hints,
+          [activeChallengeHs.id]: [...existing, nextHint],
+        },
+        hints_used_count: run.hints_used_count + 1,
+      });
+      return;
+    }
+    const { data, error } = await supabase.rpc('escape_request_hint', {
+      p_run_id: run.id,
+      p_hotspot_id: activeChallengeHs.id,
+    });
+    if (error) {
+      showToast(error.message);
+      return;
+    }
+    if (data?.run) setRun(data.run as EscapeRun);
+  };
+
+  const resetDemo = () => {
+    setRun({
+      id: 'demo-run',
+      session_id: 'demo-session',
+      room_id: DEMO_ESCAPE_BUNDLE.room.id,
+      run_key: 'demo',
+      team_name: 'Modo Demo',
+      assigned_role_key: null,
+      members: [{ student_key: 'demo', name: 'Explorador/a' }],
+      current_scene_id: DEMO_ESCAPE_BUNDLE.scenes[0].id,
+      inventory: [],
+      solved_hotspot_ids: [],
+      inspected_hotspot_ids: [],
+      unlocked_rewards: {},
+      unlocked_hints: {},
+      hints_used_count: 0,
+      wrong_attempts_count: 0,
+      minigame_fails: {},
+      cooldown_until: {},
+      penalty_seconds: 0,
+      elapsed_seconds: 0,
+      status: 'in_progress',
+      score: null,
+      edukard_rewarded: false,
+      started_at: new Date().toISOString(),
+      finished_at: null,
+    });
+    setShowIntro(false);
+    setSelectedItemId(null);
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 text-sm">
+        Cargando Escape Room...
+      </div>
+    );
+  }
+
+  if (errorMsg || !room) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
+        <div className="max-w-md w-full rounded-3xl bg-slate-900 border border-white/10 p-7 text-center space-y-4">
+          <div className="text-4xl">🔐</div>
+          <h1 className="text-lg font-black text-white">Sesión no encontrada</h1>
+          <p className="text-xs text-slate-400">{errorMsg}</p>
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-black"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Volver al inicio
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  // Pantalla de entrada con nombre / pareja para sesiones reales
+  if (!joined) {
+    return (
+      <div className={`min-h-screen flex items-center justify-center p-4 ${skinMeta.pageBg} ${skinMeta.fontClass}`}>
+        <form
+          onSubmit={handleJoinRealSession}
+          className={`max-w-md w-full rounded-3xl border p-7 space-y-4 shadow-2xl ${skinMeta.panelBg} ${skinMeta.panelBorder}`}
+        >
+          <div className="text-center space-y-1.5">
+            <div className="text-4xl">{skinMeta.icon}</div>
+            <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full ${skinMeta.accentBadge}`}>
+              PIN {cleanPin}
+            </span>
+            <h1 className="text-xl font-black text-white pt-1">{room.title}</h1>
+            <p className="text-xs opacity-75">{room.description}</p>
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <label className="text-[11px] font-bold opacity-80 block mb-1">
+                Tu nombre y apellidos
+              </label>
+              <input
+                type="text"
+                required
+                value={teamName}
+                onChange={(e) => setTeamName(e.target.value)}
+                placeholder="Ej. Laura García"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-black/45 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400"
+              />
+            </div>
+
+            {room.allow_pairs && (
+              <div>
+                <label className="text-[11px] font-bold opacity-80 flex items-center gap-1.5 mb-1">
+                  <Users className="w-3.5 h-3.5" />
+                  <span>Compañero/a de pareja en este PC (opcional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={partnerName}
+                  onChange={(e) => setPartnerName(e.target.value)}
+                  placeholder="Déjalo vacío si juegas individual"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-black/45 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400"
+                />
+              </div>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            disabled={joining}
+            className={`w-full py-3 rounded-2xl font-black text-sm cursor-pointer disabled:opacity-40 ${skinMeta.buttonPrimary}`}
+          >
+            {joining ? 'Entrando...' : 'Comenzar Escape Room →'}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`min-h-screen pb-14 ${skinMeta.pageBg} ${skinMeta.fontClass}`}>
+      {/* Cabecera */}
+      <header className={`sticky top-0 z-30 border-b backdrop-blur-md ${skinMeta.headerBg}`}>
+        <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link
+              to="/"
+              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white shrink-0"
+              title="Salir al inicio"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </Link>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-sm sm:text-base font-black text-white truncate">{room.title}</h1>
+                {isDemo && (
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40">
+                    DEMO FASE 1
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] opacity-70 truncate">
+                {run?.team_name} · {run?.solved_hotspot_ids.length || 0} hitos resueltos
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {remainingSeconds !== null && (
+              <div
+                className={`px-3 py-1.5 rounded-xl border font-mono text-xs sm:text-sm font-black inline-flex items-center gap-1.5 ${
+                  remainingSeconds < 300
+                    ? 'bg-rose-500/20 border-rose-400/50 text-rose-300'
+                    : 'bg-black/40 border-white/15 text-white'
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>{formatClock(remainingSeconds)}</span>
+              </div>
+            )}
+
+            {isDemo && (
+              <button
+                type="button"
+                onClick={() => setDebugRevealAll((d) => !d)}
+                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border inline-flex items-center gap-1 cursor-pointer ${
+                  debugRevealAll
+                    ? 'bg-amber-500 text-slate-950 border-amber-400'
+                    : 'bg-white/10 text-slate-200 border-white/15'
+                }`}
+                title="Modo Prueba Docente: revela hotspots y textos ocultos"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Vista Profe</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                const next = !muted;
+                setMuted(next);
+                escapeSound.muted = next;
+              }}
+              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+              title={muted ? 'Activar efectos de sonido' : 'Silenciar efectos'}
+            >
+              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-6xl mx-auto px-4 pt-5 space-y-5">
+        {/* Banner pausa docente o pista global */}
+        {session?.status === 'paused' && (
+          <div className="p-4 rounded-2xl bg-amber-500/20 border border-amber-400/50 text-amber-200 text-xs sm:text-sm font-black text-center">
+            ⏸️ Sesión en pausa por el docente. Espera a que se reanude.
+          </div>
+        )}
+        {session?.global_hint && (
+          <div className="p-3.5 rounded-2xl bg-indigo-500/20 border border-indigo-400/40 text-indigo-100 text-xs font-bold flex items-center gap-2">
+            <Lightbulb className="w-4 h-4 text-amber-300 shrink-0" />
+            <span>Pista global del docente: {session.global_hint}</span>
+          </div>
+        )}
+
+        {/* Pantalla de Victoria */}
+        {run?.status === 'escaped' ? (
+          <div className={`rounded-3xl border p-8 text-center space-y-5 shadow-2xl ${skinMeta.panelBg} ${skinMeta.panelBorder}`}>
+            <div className="w-16 h-16 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center mx-auto">
+              <Trophy className="w-9 h-9" />
+            </div>
+            <div className="space-y-2 max-w-xl mx-auto">
+              <h2 className="text-2xl sm:text-3xl font-black text-white">¡Habéis escapado!</h2>
+              <p className="text-sm opacity-85 leading-relaxed">{room.victory_story}</p>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-2xl mx-auto">
+              <div className="p-3.5 rounded-2xl bg-black/35 border border-white/10">
+                <div className="text-[10px] uppercase font-bold opacity-60">Equipo</div>
+                <div className="text-sm font-black text-white mt-0.5 truncate">{run.team_name}</div>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-black/35 border border-white/10">
+                <div className="text-[10px] uppercase font-bold opacity-60">Pistas usadas</div>
+                <div className="text-lg font-black text-amber-300 mt-0.5">{run.hints_used_count}</div>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-black/35 border border-white/10">
+                <div className="text-[10px] uppercase font-bold opacity-60">Fallos</div>
+                <div className="text-lg font-black text-rose-300 mt-0.5">{run.wrong_attempts_count}</div>
+              </div>
+              {room.grading_mode === 'graded' && run.score !== null && (
+                <div className="p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-400/40">
+                  <div className="text-[10px] uppercase font-bold text-emerald-300">Nota</div>
+                  <div className="text-xl font-black text-emerald-300 mt-0.5">
+                    {run.score} / {room.grading_config.max_score}
+                  </div>
+                </div>
+              )}
+            </div>
+            {isDemo && (
+              <button
+                type="button"
+                onClick={resetDemo}
+                className={`px-5 py-2.5 rounded-xl font-black text-xs inline-flex items-center gap-2 cursor-pointer ${skinMeta.buttonPrimary}`}
+              >
+                <RotateCcw className="w-4 h-4" />
+                Volver a jugar la Demo
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Escena principal / sub-vista */}
+            <div className="lg:col-span-9">
+              {currentScene && run && (
+                <SceneViewport
+                  scene={currentScene}
+                  parentSceneTitle={parentScene?.title || null}
+                  hotspots={currentSceneHotspots}
+                  solvedHotspotIds={run.solved_hotspot_ids}
+                  inventory={run.inventory}
+                  selectedItemId={selectedItemId}
+                  explorationMode={room.exploration_mode}
+                  skin={room.theme_skin}
+                  debugRevealAll={debugRevealAll}
+                  onBackToParent={
+                    parentScene
+                      ? () => {
+                          escapeSound.playClick();
+                          setRun({ ...run, current_scene_id: parentScene.id });
+                        }
+                      : undefined
+                  }
+                  onHotspotClick={handleHotspotClick}
+                />
+              )}
+            </div>
+
+            {/* Panel lateral: Inventario + Mapa de habitaciones */}
+            <aside className="lg:col-span-3 space-y-4">
+              {/* Inventario */}
+              <div className={`rounded-2xl border p-4 space-y-3 ${skinMeta.panelBg} ${skinMeta.panelBorder}`}>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-black uppercase tracking-wider flex items-center gap-1.5 text-white">
+                    <Backpack className="w-4 h-4 text-amber-400" />
+                    <span>Inventario ({run?.inventory.length || 0})</span>
+                  </h3>
+                  {selectedItemId && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedItemId(null)}
+                      className="text-[10px] font-bold text-amber-300 hover:underline cursor-pointer"
+                    >
+                      Soltar
+                    </button>
+                  )}
+                </div>
+
+                {!run || run.inventory.length === 0 ? (
+                  <p className="text-[11px] opacity-65 py-2">
+                    Aún no has recogido objetos. Explora la sala para encontrar llaves, linternas o pistas.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {run.inventory.map((it) => {
+                      const active = selectedItemId === it.id;
+                      return (
+                        <button
+                          key={it.id}
+                          type="button"
+                          onClick={() => setSelectedItemId(active ? null : it.id)}
+                          className={`w-full p-2.5 rounded-xl border text-left flex items-start gap-2 transition cursor-pointer ${
+                            active
+                              ? 'bg-amber-500/20 border-amber-400 text-white'
+                              : 'bg-black/30 border-white/10 hover:border-white/30 text-slate-200'
+                          }`}
+                        >
+                          <span className="text-xl shrink-0">{it.icon}</span>
+                          <div className="min-w-0">
+                            <div className="text-xs font-black truncate">{it.name}</div>
+                            <div className="text-[10px] opacity-70 leading-snug">{it.description}</div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Mapa de salas principales */}
+              {mainRooms.length > 1 && (
+                <div className={`rounded-2xl border p-4 space-y-2.5 ${skinMeta.panelBg} ${skinMeta.panelBorder}`}>
+                  <h3 className="text-xs font-black uppercase tracking-wider flex items-center gap-1.5 text-white">
+                    <MapPin className="w-4 h-4 text-emerald-400" />
+                    <span>Habitaciones</span>
+                  </h3>
+                  <div className="space-y-1.5">
+                    {mainRooms.map((sc) => {
+                      const isCurrent = currentScene?.id === sc.id || currentScene?.parent_scene_id === sc.id;
+                      return (
+                        <div
+                          key={sc.id}
+                          className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 ${
+                            isCurrent
+                              ? 'bg-white/15 text-white border border-white/25'
+                              : 'bg-black/25 text-slate-400 border border-white/5'
+                          }`}
+                        >
+                          <span className="truncate">{sc.title}</span>
+                          {sc.lighting_mode === 'dark_flashlight' && <span>🔦</span>}
+                          {sc.lighting_mode === 'uv_light' && <span>🟣</span>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </aside>
+          </div>
+        )}
+      </main>
+
+      {/* Modal Narrativa Inicial */}
+      {showIntro && room.intro_story && (
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className={`max-w-lg w-full rounded-3xl border p-7 space-y-5 shadow-2xl animate-fade-in ${skinMeta.panelBg} ${skinMeta.panelBorder}`}>
+            <div className="text-center space-y-2">
+              <div className="text-5xl">{skinMeta.icon}</div>
+              <h2 className="text-xl sm:text-2xl font-black text-white">{room.title}</h2>
+              <p className="text-xs uppercase tracking-wider font-bold opacity-60">{room.subject}</p>
+            </div>
+            <p className="text-sm leading-relaxed text-slate-200 bg-black/35 border border-white/10 rounded-2xl p-4">
+              {room.intro_story}
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowIntro(false)}
+              className={`w-full py-3 rounded-2xl font-black text-sm cursor-pointer ${skinMeta.buttonPrimary}`}
+            >
+              Entrar a la primera habitación →
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Reto / Candado */}
+      {activeChallengeHs && run && (
+        <ChallengeModal
+          hotspot={activeChallengeHs}
+          skin={room.theme_skin}
+          inventory={run.inventory}
+          unlockedHints={run.unlocked_hints?.[activeChallengeHs.id] || []}
+          cooldownUntilIso={run.cooldown_until?.[activeChallengeHs.id] || null}
+          submitting={submitting}
+          feedback={challengeFeedback}
+          onClose={() => {
+            setActiveChallengeHs(null);
+            setChallengeFeedback(null);
+          }}
+          onSubmit={handleSubmitChallenge}
+          onRequestHint={handleRequestHint}
+        />
+      )}
+
+      {/* Modal Recompensa / Pista */}
+      {rewardModal && (
+        <div
+          onClick={() => setRewardModal(null)}
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`max-w-md w-full rounded-3xl border p-6 space-y-4 shadow-2xl animate-fade-in ${skinMeta.panelBg} ${skinMeta.panelBorder}`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-black text-white">{rewardModal.title}</h3>
+              <button
+                type="button"
+                onClick={() => setRewardModal(null)}
+                className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {rewardModal.reward.grant_item && (
+              <div className="p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 flex items-center gap-3">
+                <span className="text-3xl">{rewardModal.reward.grant_item.icon}</span>
+                <div>
+                  <div className="text-[10px] font-black uppercase text-emerald-300">Nuevo objeto en inventario</div>
+                  <div className="text-sm font-black text-white">{rewardModal.reward.grant_item.name}</div>
+                  <div className="text-xs text-emerald-100/80">{rewardModal.reward.grant_item.description}</div>
+                </div>
+              </div>
+            )}
+            {rewardModal.reward.message && (
+              <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">{rewardModal.reward.message}</p>
+            )}
+            {rewardModal.reward.clue_text && (
+              <div className="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-400/35 text-xs font-bold text-amber-200">
+                📜 {rewardModal.reward.clue_text}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setRewardModal(null)}
+              className={`w-full py-2.5 rounded-xl font-black text-xs cursor-pointer ${skinMeta.buttonPrimary}`}
+            >
+              Continuar
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Toast */}
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-black shadow-xl animate-fade-in">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}

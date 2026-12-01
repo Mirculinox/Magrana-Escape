@@ -1,0 +1,533 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  CheckCircle2,
+  Clock,
+  HelpCircle,
+  KeyRound,
+  Lightbulb,
+  RotateCcw,
+  X,
+} from 'lucide-react';
+import type {
+  EscapeHotspot,
+  InventoryItem,
+  ThemeSkin,
+  UnlockedHint,
+} from '../types/escape';
+import { getSkin } from '../utils/skins';
+
+interface ChallengeModalProps {
+  hotspot: EscapeHotspot;
+  skin: ThemeSkin;
+  inventory: InventoryItem[];
+  unlockedHints: UnlockedHint[];
+  cooldownUntilIso?: string | null;
+  submitting?: boolean;
+  feedback?: { kind: 'error' | 'info' | 'success'; text: string } | null;
+  onClose: () => void;
+  onSubmit: (answer: Record<string, any>, usedItemId?: string | null) => void;
+  onRequestHint?: () => void;
+}
+
+const DIRECTION_TOKENS = [
+  { id: 'U', label: '↑', icon: ArrowUp },
+  { id: 'D', label: '↓', icon: ArrowDown },
+  { id: 'L', label: '←', icon: ArrowLeft },
+  { id: 'R', label: '→', icon: ArrowRight },
+];
+
+export default function ChallengeModal({
+  hotspot,
+  skin,
+  inventory,
+  unlockedHints,
+  cooldownUntilIso,
+  submitting = false,
+  feedback,
+  onClose,
+  onSubmit,
+  onRequestHint,
+}: ChallengeModalProps) {
+  const skinMeta = getSkin(skin);
+  const cfg = hotspot.public_config || {};
+  const cType = hotspot.challenge_type || 'word';
+
+  // Cooldown timer
+  const [cooldownLeft, setCooldownLeft] = useState(0);
+  useEffect(() => {
+    const update = () => {
+      if (!cooldownUntilIso) {
+        setCooldownLeft(0);
+        return;
+      }
+      const sec = Math.ceil((new Date(cooldownUntilIso).getTime() - Date.now()) / 1000);
+      setCooldownLeft(Math.max(0, sec));
+    };
+    update();
+    const id = setInterval(update, 500);
+    return () => clearInterval(id);
+  }, [cooldownUntilIso]);
+
+  // 1. Numeric state
+  const digitCount = Math.max(2, Math.min(8, Number(cfg.digits) || 4));
+  const [digits, setDigits] = useState<number[]>(() => Array(digitCount).fill(0));
+
+  // 2. Word state
+  const [wordInput, setWordInput] = useState('');
+
+  // 3. Quiz state (barajar orden de opciones manteniendo índice original)
+  const shuffledQuiz = useMemo(() => {
+    const qs = cfg.questions || [];
+    return qs.map((q) => {
+      const indexed = (q.options || []).map((text, origIdx) => ({ text, origIdx }));
+      // Fisher-Yates determinista ligero por render
+      for (let i = indexed.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [indexed[i], indexed[j]] = [indexed[j], indexed[i]];
+      }
+      return { ...q, shuffledOptions: indexed };
+    });
+  }, [hotspot.id]);
+  const [quizSelected, setQuizSelected] = useState<Record<number, number>>({});
+
+  // 4. Item state
+  const [pickedItemId, setPickedItemId] = useState<string>('');
+
+  // 5. Sequence state
+  const seqLength = Math.max(2, Math.min(8, Number(cfg.sequence_length) || 4));
+  const [seqTokens, setSeqTokens] = useState<string[]>([]);
+
+  // 6. Order / Match state
+  const omCfg = cfg.order_match;
+  const [orderList, setOrderList] = useState<Array<{ id: string; label: string }>>(() => {
+    const base = [...(omCfg?.items || [])];
+    for (let i = base.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [base[i], base[j]] = [base[j], base[i]];
+    }
+    return base;
+  });
+  const [matchPairs, setMatchPairs] = useState<Record<string, string>>({});
+  const [activeLeftId, setActiveLeftId] = useState<string | null>(null);
+
+  const hintsRemaining = Math.max(0, (hotspot.hint_count || 0) - unlockedHints.length);
+  const isDisabled = submitting || cooldownLeft > 0;
+
+  const handleConfirm = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (isDisabled) return;
+
+    if (cType === 'numeric') {
+      onSubmit({ code: digits.join('') });
+    } else if (cType === 'word') {
+      if (!wordInput.trim()) return;
+      onSubmit({ word: wordInput.trim() });
+    } else if (cType === 'quiz') {
+      const answers = shuffledQuiz.map((_, idx) =>
+        quizSelected[idx] !== undefined ? quizSelected[idx] : -1
+      );
+      if (answers.some((a) => a < 0)) return;
+      onSubmit({ answers });
+    } else if (cType === 'item') {
+      if (!pickedItemId) return;
+      onSubmit({ item_id: pickedItemId }, pickedItemId);
+    } else if (cType === 'sequence') {
+      if (seqTokens.length < seqLength) return;
+      onSubmit({ sequence: seqTokens });
+    } else if (cType === 'order_match') {
+      if (omCfg?.mode === 'match') {
+        onSubmit({ expected: matchPairs });
+      } else {
+        onSubmit({ expected: orderList.map((it) => it.id) });
+      }
+    }
+  };
+
+  const moveOrderItem = (idx: number, dir: -1 | 1) => {
+    const nextIdx = idx + dir;
+    if (nextIdx < 0 || nextIdx >= orderList.length) return;
+    const copy = [...orderList];
+    [copy[idx], copy[nextIdx]] = [copy[nextIdx], copy[idx]];
+    setOrderList(copy);
+  };
+
+  return (
+    <div
+      onClick={() => !submitting && onClose()}
+      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`max-w-lg w-full max-h-[90vh] overflow-y-auto rounded-3xl border p-6 space-y-4 shadow-2xl animate-fade-in ${skinMeta.panelBg} ${skinMeta.panelBorder} ${skinMeta.fontClass}`}
+      >
+        {/* Cabecera */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-0.5">
+            <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${skinMeta.accentBadge}`}>
+              {hotspot.action_type === 'exit' ? '🚪 Salida Final' : '🔒 Reto / Candado'}
+            </span>
+            <h3 className="text-lg font-black text-white pt-1">{hotspot.title}</h3>
+          </div>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={onClose}
+            className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {cfg.prompt && (
+          <p className="text-xs sm:text-sm text-slate-200 leading-relaxed bg-black/30 border border-white/10 rounded-2xl p-3.5">
+            {cfg.prompt}
+          </p>
+        )}
+
+        {/* Cooldown activo */}
+        {cooldownLeft > 0 && (
+          <div className="p-3 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-200 text-xs font-bold flex items-center gap-2">
+            <Clock className="w-4 h-4 shrink-0" />
+            <span>Bloqueo temporal anti fuerza bruta: espera {cooldownLeft} s para volver a intentar.</span>
+          </div>
+        )}
+
+        {/* Feedback */}
+        {feedback && (
+          <div
+            className={`p-3 rounded-xl border text-xs font-bold ${
+              feedback.kind === 'error'
+                ? 'bg-rose-500/15 border-rose-400/40 text-rose-200'
+                : feedback.kind === 'success'
+                ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
+                : 'bg-amber-500/15 border-amber-400/40 text-amber-200'
+            }`}
+          >
+            {feedback.text}
+          </div>
+        )}
+
+        {/* CUERPO DEL RETO */}
+        <form onSubmit={handleConfirm} className="space-y-4">
+          {/* 1. CANDADO NUMÉRICO */}
+          {cType === 'numeric' && (
+            <div className="flex items-center justify-center gap-2 sm:gap-3 py-2">
+              {digits.map((val, idx) => (
+                <div key={idx} className="flex flex-col items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={isDisabled}
+                    onClick={() =>
+                      setDigits((prev) => prev.map((d, i) => (i === idx ? (d + 1) % 10 : d)))
+                    }
+                    className="w-11 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white font-black cursor-pointer"
+                  >
+                    ▲
+                  </button>
+                  <div className="w-12 h-14 rounded-xl bg-black/70 border-2 border-white/25 flex items-center justify-center font-mono text-2xl font-black text-amber-300 shadow-inner">
+                    {val}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isDisabled}
+                    onClick={() =>
+                      setDigits((prev) => prev.map((d, i) => (i === idx ? (d + 9) % 10 : d)))
+                    }
+                    className="w-11 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white font-black cursor-pointer"
+                  >
+                    ▼
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* 2. CANDADO DE PALABRA / CONTRASEÑA */}
+          {cType === 'word' && (
+            <div className="space-y-1.5">
+              <input
+                type="text"
+                autoFocus
+                disabled={isDisabled}
+                value={wordInput}
+                onChange={(e) => setWordInput(e.target.value)}
+                placeholder={cfg.placeholder || 'Escribe la palabra o contraseña...'}
+                className="w-full px-4 py-3 rounded-2xl bg-black/50 border border-white/20 text-white font-bold text-sm focus:outline-none focus:border-amber-400"
+              />
+              <p className="text-[11px] text-slate-400">
+                {cfg.case_hint || 'No distingue entre mayúsculas, minúsculas ni tildes.'}
+              </p>
+            </div>
+          )}
+
+          {/* 3. PREGUNTAS TIPO TEST DE TEMARIO */}
+          {cType === 'quiz' && (
+            <div className="space-y-4">
+              {shuffledQuiz.map((q, qIdx) => (
+                <div key={q.id || qIdx} className="space-y-2 p-3.5 rounded-2xl bg-black/30 border border-white/10">
+                  <p className="text-xs sm:text-sm font-extrabold text-white">
+                    {qIdx + 1}. {q.question}
+                  </p>
+                  <div className="space-y-1.5">
+                    {q.shuffledOptions.map((opt) => {
+                      const picked = quizSelected[qIdx] === opt.origIdx;
+                      return (
+                        <button
+                          key={opt.origIdx}
+                          type="button"
+                          disabled={isDisabled}
+                          onClick={() =>
+                            setQuizSelected((prev) => ({ ...prev, [qIdx]: opt.origIdx }))
+                          }
+                          className={`w-full text-left px-3.5 py-2.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
+                            picked
+                              ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                              : 'bg-black/40 border-white/10 text-slate-200 hover:border-white/30'
+                          }`}
+                        >
+                          {opt.text}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* 4. COMBINACIÓN CON OBJETO DEL INVENTARIO */}
+          {cType === 'item' && (
+            <div className="space-y-2">
+              {inventory.length === 0 ? (
+                <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded-xl p-3">
+                  Tu inventario está vacío. Explora las habitaciones para recoger objetos primero.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {inventory.map((it) => {
+                    const active = pickedItemId === it.id;
+                    return (
+                      <button
+                        key={it.id}
+                        type="button"
+                        disabled={isDisabled}
+                        onClick={() => setPickedItemId(it.id)}
+                        className={`p-3 rounded-xl border text-left flex items-center gap-2.5 transition cursor-pointer ${
+                          active
+                            ? 'bg-amber-500/20 border-amber-400 text-white'
+                            : 'bg-black/35 border-white/10 text-slate-200 hover:border-white/30'
+                        }`}
+                      >
+                        <span className="text-2xl">{it.icon}</span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-black truncate">{it.name}</div>
+                          <div className="text-[10px] text-slate-400 line-clamp-2">{it.description}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 5. CANDADO DIRECCIONAL / SECUENCIA DE SÍMBOLOS */}
+          {cType === 'sequence' && (
+            <div className="space-y-3">
+              {/* Casillas introducidas */}
+              <div className="flex items-center justify-center gap-2">
+                {Array.from({ length: seqLength }).map((_, idx) => {
+                  const tok = seqTokens[idx];
+                  const sym = (cfg.symbols || []).find((s) => s.id === tok);
+                  const dir = DIRECTION_TOKENS.find((d) => d.id === tok);
+                  return (
+                    <div
+                      key={idx}
+                      className="w-12 h-12 rounded-xl bg-black/60 border-2 border-white/25 flex items-center justify-center text-xl font-black text-amber-300"
+                    >
+                      {sym ? sym.label : dir ? dir.label : '·'}
+                    </div>
+                  );
+                })}
+                {seqTokens.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSeqTokens([])}
+                    className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 cursor-pointer"
+                    title="Borrar secuencia"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+
+              {/* Botonera direccional o símbolos */}
+              {cfg.sequence_mode === 'symbols' && (cfg.symbols || []).length > 0 ? (
+                <div className="flex flex-wrap justify-center gap-2">
+                  {(cfg.symbols || []).map((sym) => (
+                    <button
+                      key={sym.id}
+                      type="button"
+                      disabled={isDisabled || seqTokens.length >= seqLength}
+                      onClick={() => setSeqTokens((prev) => [...prev, sym.id])}
+                      className="px-4 py-3 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 text-lg font-black cursor-pointer border border-white/15"
+                    >
+                      {sym.label}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-4 gap-2 max-w-xs mx-auto">
+                  {DIRECTION_TOKENS.map((d) => {
+                    const Icon = d.icon;
+                    return (
+                      <button
+                        key={d.id}
+                        type="button"
+                        disabled={isDisabled || seqTokens.length >= seqLength}
+                        onClick={() => setSeqTokens((prev) => [...prev, d.id])}
+                        className="py-3 rounded-xl bg-white/10 hover:bg-amber-500/25 disabled:opacity-40 text-white flex items-center justify-center border border-white/15 cursor-pointer"
+                      >
+                        <Icon className="w-5 h-5" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 6. ORDENAR SECUENCIA O EMPAREJAR CONCEPTOS */}
+          {cType === 'order_match' && omCfg && (
+            omCfg.mode === 'match' ? (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-black uppercase text-slate-400">Conceptos</div>
+                  {omCfg.items.map((left) => {
+                    const pairedRight = (omCfg.right_items || []).find(
+                      (r) => r.id === matchPairs[left.id]
+                    );
+                    return (
+                      <button
+                        key={left.id}
+                        type="button"
+                        onClick={() => setActiveLeftId(left.id)}
+                        className={`w-full p-2.5 rounded-xl border text-left text-xs font-bold cursor-pointer ${
+                          activeLeftId === left.id
+                            ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                            : pairedRight
+                            ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
+                            : 'bg-black/35 border-white/15 text-slate-200'
+                        }`}
+                      >
+                        <div>{left.label}</div>
+                        {pairedRight && (
+                          <div className="text-[10px] text-emerald-300 mt-0.5">→ {pairedRight.label}</div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-black uppercase text-slate-400">Parejas</div>
+                  {(omCfg.right_items || []).map((right) => (
+                    <button
+                      key={right.id}
+                      type="button"
+                      disabled={!activeLeftId}
+                      onClick={() => {
+                        if (!activeLeftId) return;
+                        setMatchPairs((prev) => ({ ...prev, [activeLeftId]: right.id }));
+                        setActiveLeftId(null);
+                      }}
+                      className="w-full p-2.5 rounded-xl border bg-black/35 border-white/15 hover:border-amber-400 disabled:opacity-50 text-left text-xs text-slate-200 cursor-pointer"
+                    >
+                      {right.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-[11px] text-slate-400">Ordena los elementos de arriba (1.º) a abajo:</p>
+                {orderList.map((it, idx) => (
+                  <div
+                    key={it.id}
+                    className="p-2.5 rounded-xl bg-black/35 border border-white/15 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-6 h-6 rounded-lg bg-white/10 text-amber-300 font-black flex items-center justify-center shrink-0">
+                        {idx + 1}
+                      </span>
+                      <span className="font-bold text-white">{it.label}</span>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveOrderItem(idx, -1)}
+                        className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === orderList.length - 1}
+                        onClick={() => moveOrderItem(idx, 1)}
+                        className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          )}
+
+          {/* Botón enviar */}
+          <button
+            type="submit"
+            disabled={isDisabled}
+            className={`w-full py-3 rounded-2xl font-black text-sm inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 transition ${skinMeta.buttonPrimary}`}
+          >
+            {cType === 'item' ? <KeyRound className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+            <span>{submitting ? 'Comprobando...' : 'Probar solución'}</span>
+          </button>
+        </form>
+
+        {/* Pistas progresivas */}
+        {(unlockedHints.length > 0 || (hintsRemaining > 0 && onRequestHint)) && (
+          <div className="pt-3 border-t border-white/10 space-y-2">
+            {unlockedHints.map((h, i) => (
+              <div
+                key={i}
+                className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-400/30 text-xs text-amber-200 flex items-start gap-2"
+              >
+                <Lightbulb className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-black">Pista {h.level || i + 1}: </span>
+                  <span>{h.text}</span>
+                </div>
+              </div>
+            ))}
+            {hintsRemaining > 0 && onRequestHint && (
+              <button
+                type="button"
+                onClick={onRequestHint}
+                className="text-xs font-bold text-amber-300 hover:text-amber-200 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+                <span>Pedir pista ({hintsRemaining} disponibles)</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

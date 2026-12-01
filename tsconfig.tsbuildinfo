@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/components/challengemodal.tsx","./src/components/sceneviewport.tsx","./src/context/authcontext.tsx","./src/pages/escapeplayer.tsx","./src/pages/homepage.tsx","./src/types/escape.ts","./src/utils/demoescape.ts","./src/utils/skins.ts","./src/utils/sound.ts","./src/utils/supabase.ts"],"version":"5.7.3"}
