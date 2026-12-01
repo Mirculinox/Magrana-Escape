@@ -1,12 +1,17 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft,
+  ClipboardCheck,
   Download,
   Edit3,
+  Folder,
+  FolderOpen,
+  FolderPlus,
   Gamepad2,
   Globe,
+  KeyRound,
   LogOut,
+  Menu,
   Moon,
   Plus,
   Radio,
@@ -20,7 +25,15 @@ import { supabase } from '../utils/supabase';
 import { useAuth } from '../context/AuthContext';
 import { getSkin } from '../utils/skins';
 import AiEscapeModal from '../components/AiEscapeModal';
+import EvaluationView from '../components/EvaluationView';
 import type { EscapeRoom, EscapeSession } from '../types/escape';
+
+const FOLDER_PREFIX = 'folder:';
+
+function getRoomFolder(room: EscapeRoom): string | null {
+  const tag = (room.tags || []).find((t) => t.startsWith(FOLDER_PREFIX));
+  return tag ? tag.slice(FOLDER_PREFIX.length).trim() || null : null;
+}
 
 function generatePin(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -33,7 +46,11 @@ export default function TeacherDashboard() {
   const { user, isLoading, theme, toggleTheme, signInWithEmail, logout } = useAuth();
   const navigate = useNavigate();
 
-  const [tab, setTab] = useState<'mine' | 'community'>('mine');
+  const [tab, setTab] = useState<'mine' | 'evaluation' | 'community'>('mine');
+  const [selectedFolder, setSelectedFolder] = useState<string>('__all__');
+  const [customFolders, setCustomFolders] = useState<string[]>([]);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
   const [rooms, setRooms] = useState<EscapeRoom[]>([]);
   const [communityRooms, setCommunityRooms] = useState<EscapeRoom[]>([]);
   const [sessions, setSessions] = useState<EscapeSession[]>([]);
@@ -54,6 +71,30 @@ export default function TeacherDashboard() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loginErr, setLoginErr] = useState<string | null>(null);
+
+  // Cargar carpetas guardadas en localStorage
+  useEffect(() => {
+    if (!user?.id) return;
+    try {
+      const raw = localStorage.getItem(`magrana_escape_folders_${user.id}`);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) setCustomFolders(arr.map(String));
+      }
+    } catch {
+      // ignore
+    }
+  }, [user?.id]);
+
+  const persistFolders = useCallback(
+    (next: string[]) => {
+      setCustomFolders(next);
+      if (user?.id) {
+        localStorage.setItem(`magrana_escape_folders_${user.id}`, JSON.stringify(next));
+      }
+    },
+    [user?.id]
+  );
 
   const loadData = useCallback(async () => {
     if (!user?.id) return;
@@ -93,10 +134,57 @@ export default function TeacherDashboard() {
       .then(({ data }) => setCommunityRooms((data || []) as EscapeRoom[]));
   }, [tab]);
 
+  // Lista combinada de carpetas (las presentes en rooms.tags + las creadas manualmente)
+  const allFolders = useMemo(() => {
+    const set = new Set<string>(customFolders);
+    rooms.forEach((rm) => {
+      const f = getRoomFolder(rm);
+      if (f) set.add(f);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [customFolders, rooms]);
+
+  const filteredRooms = useMemo(() => {
+    if (selectedFolder === '__all__') return rooms;
+    if (selectedFolder === '__none__') return rooms.filter((r) => !getRoomFolder(r));
+    return rooms.filter((r) => getRoomFolder(r) === selectedFolder);
+  }, [rooms, selectedFolder]);
+
+  const handleCreateFolder = () => {
+    const name = window.prompt('Nombre de la nueva carpeta (ej. 1º SMR, Historia, 3º ESO):')?.trim();
+    if (!name) return;
+    if (!allFolders.includes(name)) {
+      persistFolders([...customFolders, name]);
+    }
+    setTab('mine');
+    setSelectedFolder(name);
+  };
+
+  const handleDeleteFolder = async (folderName: string) => {
+    if (!window.confirm(`¿Eliminar la carpeta «${folderName}»? Los Escape Rooms pasarán a «Sin carpeta».`)) return;
+    const affected = rooms.filter((r) => getRoomFolder(r) === folderName);
+    for (const rm of affected) {
+      const nextTags = (rm.tags || []).filter((t) => !t.startsWith(FOLDER_PREFIX));
+      await supabase.from('escape_rooms').update({ tags: nextTags }).eq('id', rm.id);
+    }
+    persistFolders(customFolders.filter((f) => f !== folderName));
+    if (selectedFolder === folderName) setSelectedFolder('__all__');
+    loadData();
+  };
+
+  const handleMoveRoomToFolder = async (room: EscapeRoom, folderName: string) => {
+    const cleanTags = (room.tags || []).filter((t) => !t.startsWith(FOLDER_PREFIX));
+    const nextTags = folderName ? [...cleanTags, `${FOLDER_PREFIX}${folderName}`] : cleanTags;
+    setRooms((prev) => prev.map((r) => (r.id === room.id ? { ...r, tags: nextTags } : r)));
+    await supabase.from('escape_rooms').update({ tags: nextTags }).eq('id', room.id);
+  };
+
   const handleCreateBlank = async () => {
     if (!user?.id || creatingBlank) return;
     setCreatingBlank(true);
     try {
+      const initialTags =
+        selectedFolder !== '__all__' && selectedFolder !== '__none__' ? [`${FOLDER_PREFIX}${selectedFolder}`] : [];
       const { data: room, error } = await supabase
         .from('escape_rooms')
         .insert({
@@ -108,6 +196,7 @@ export default function TeacherDashboard() {
           intro_story: 'Bienvenidos. Explorad cada rincón y resolved los enigmas antes de que se agote el tiempo.',
           victory_story: '¡Enhorabuena! Habéis conseguido escapar.',
           author_name: user.name,
+          tags: initialTags,
         })
         .select()
         .single();
@@ -231,7 +320,7 @@ export default function TeacherDashboard() {
             Entrar al Panel Docente
           </button>
           <div className="text-center">
-            <Link to="/" className="text-xs text-slate-500 dark:text-slate-400 hover:text-[#78350F] dark:hover:text-rose-300">
+            <Link to="/" className="text-xs text-slate-500 dark:text-slate-400 hover:text-[#78350F] dark:hover:text-amber-300">
               ← Volver a inicio
             </Link>
           </div>
@@ -240,256 +329,508 @@ export default function TeacherDashboard() {
     );
   }
 
-  return (
-    <div className="min-h-screen mosaic-geometric-bg text-slate-900 dark:text-slate-100 pb-14">
-      <header className="sticky top-0 z-30 border-b border-[#D9CEC3] dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Link
-              to="/"
-              className="p-2 rounded-xl border border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition"
+  const sidebarContent = (
+    <div className="flex flex-col h-full bg-[#1C1611] text-stone-100 border-r border-white/10">
+      {/* Cabecera marca */}
+      <div className="px-4 py-4 border-b border-white/10 flex items-center justify-between gap-2">
+        <Link to="/" className="flex items-center gap-2.5 min-w-0">
+          <img src="/logo_new.jpg" alt="Magrana" className="w-9 h-9 rounded-xl object-contain shrink-0" />
+          <div className="min-w-0">
+            <span className="font-extrabold text-sm text-white block leading-none">Magrana</span>
+            <span className="text-[10px] font-extrabold tracking-widest uppercase text-amber-400">ESCAPE</span>
+          </div>
+        </Link>
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(false)}
+          className="lg:hidden p-1.5 rounded-lg hover:bg-white/10 text-stone-300 cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Acciones rápidas de creación */}
+      <div className="p-3 space-y-2 border-b border-white/10">
+        <button
+          type="button"
+          onClick={() => {
+            setShowAiModal(true);
+            setMobileMenuOpen(false);
+          }}
+          className="w-full px-3.5 py-2.5 rounded-xl bg-[#78350F] hover:bg-[#92400E] text-white text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer shadow-sm transition"
+        >
+          <Sparkles className="w-4 h-4 text-amber-300" />
+          <span>Crear con IA</span>
+        </button>
+        <button
+          type="button"
+          disabled={creatingBlank}
+          onClick={() => {
+            setMobileMenuOpen(false);
+            handleCreateBlank();
+          }}
+          className="w-full px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-stone-100 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>Nuevo desde cero</span>
+        </button>
+      </div>
+
+      {/* Navegación principal */}
+      <nav className="flex-1 overflow-y-auto p-3 space-y-5">
+        <div className="space-y-1">
+          <div className="px-2 text-[10px] font-extrabold uppercase tracking-wider text-stone-400">
+            Navegación
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setTab('mine');
+              setMobileMenuOpen(false);
+            }}
+            className={`w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 cursor-pointer transition ${
+              tab === 'mine' ? 'bg-[#78350F] text-white' : 'text-stone-300 hover:bg-white/10'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2">
+              <KeyRound className="w-4 h-4" />
+              <span>Mis Escape Rooms</span>
+            </span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-black/30">{rooms.length}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setTab('evaluation');
+              setMobileMenuOpen(false);
+            }}
+            className={`w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 cursor-pointer transition ${
+              tab === 'evaluation' ? 'bg-[#78350F] text-white' : 'text-stone-300 hover:bg-white/10'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2">
+              <ClipboardCheck className="w-4 h-4" />
+              <span>Evaluación</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setTab('community');
+              setMobileMenuOpen(false);
+            }}
+            className={`w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 cursor-pointer transition ${
+              tab === 'community' ? 'bg-[#78350F] text-white' : 'text-stone-300 hover:bg-white/10'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2">
+              <Globe className="w-4 h-4" />
+              <span>Comunidad</span>
+            </span>
+          </button>
+        </div>
+
+        {/* Carpetas de Mis Escape Rooms */}
+        <div className="space-y-1">
+          <div className="px-2 flex items-center justify-between">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-400">
+              Carpetas
+            </span>
+            <button
+              type="button"
+              onClick={handleCreateFolder}
+              title="Crear nueva carpeta"
+              className="p-1 rounded-lg hover:bg-white/10 text-amber-300 cursor-pointer"
             >
-              <ArrowLeft className="w-4 h-4" />
-            </Link>
-            <img
-              src="/logo_new.jpg"
-              alt="Magrana"
-              className="w-9 h-9 rounded-xl object-contain border border-[#D9CEC3] dark:border-slate-700 hidden sm:block"
-            />
-            <div>
-              <h1 className="text-base font-extrabold text-slate-900 dark:text-white">
-                Panel Docente · <span className="text-[#78350F] dark:text-amber-400">Magrana Escape</span>
-              </h1>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">{user.name}</p>
-            </div>
+              <FolderPlus className="w-3.5 h-3.5" />
+            </button>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="inline-flex rounded-xl bg-[#EBE3DA] dark:bg-slate-800 p-0.5 text-xs font-bold border border-[#D9CEC3] dark:border-slate-700">
-              <button
-                type="button"
-                onClick={() => setTab('mine')}
-                className={`px-3 py-1.5 rounded-lg cursor-pointer transition ${
-                  tab === 'mine'
-                    ? 'bg-[#78350F] text-white shadow-sm'
-                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                Mis Escape Rooms ({rooms.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab('community')}
-                className={`px-3 py-1.5 rounded-lg inline-flex items-center gap-1 cursor-pointer transition ${
-                  tab === 'community'
-                    ? 'bg-[#78350F] text-white shadow-sm'
-                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <Globe className="w-3.5 h-3.5" />
-                <span>Comunidad</span>
-              </button>
-            </div>
+          <button
+            type="button"
+            onClick={() => {
+              setTab('mine');
+              setSelectedFolder('__all__');
+              setMobileMenuOpen(false);
+            }}
+            className={`w-full px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer transition ${
+              tab === 'mine' && selectedFolder === '__all__'
+                ? 'bg-white/15 text-amber-300'
+                : 'text-stone-300 hover:bg-white/10'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2 truncate">
+              <FolderOpen className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Todos</span>
+            </span>
+            <span className="text-[10px] opacity-70">{rooms.length}</span>
+          </button>
 
-            <button
-              type="button"
-              onClick={() => setShowAiModal(true)}
-              className="px-4 py-2 rounded-xl bg-[#78350F] hover:bg-[#5C280B] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm transition"
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>Crear con IA</span>
-            </button>
-            <button
-              type="button"
-              disabled={creatingBlank}
-              onClick={handleCreateBlank}
-              className="px-3.5 py-2 rounded-xl border border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Desde cero</span>
-            </button>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-              className="p-2 rounded-xl border border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer transition"
-            >
-              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
-            <button
-              type="button"
-              onClick={logout}
-              title="Cerrar sesión"
-              className="p-2 rounded-xl border border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-500/20 text-slate-600 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-300 cursor-pointer transition"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTab('mine');
+              setSelectedFolder('__none__');
+              setMobileMenuOpen(false);
+            }}
+            className={`w-full px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer transition ${
+              tab === 'mine' && selectedFolder === '__none__'
+                ? 'bg-white/15 text-amber-300'
+                : 'text-stone-300 hover:bg-white/10'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2 truncate">
+              <Folder className="w-3.5 h-3.5 shrink-0 opacity-70" />
+              <span className="truncate">Sin carpeta</span>
+            </span>
+            <span className="text-[10px] opacity-70">{rooms.filter((r) => !getRoomFolder(r)).length}</span>
+          </button>
+
+          {allFolders.map((folder) => {
+            const count = rooms.filter((r) => getRoomFolder(r) === folder).length;
+            const active = tab === 'mine' && selectedFolder === folder;
+            return (
+              <div
+                key={folder}
+                className={`group px-2 py-1 rounded-xl flex items-center justify-between gap-1 transition ${
+                  active ? 'bg-white/15 text-amber-300' : 'text-stone-300 hover:bg-white/10'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTab('mine');
+                    setSelectedFolder(folder);
+                    setMobileMenuOpen(false);
+                  }}
+                  className="flex-1 text-left px-1 py-0.5 text-xs font-semibold flex items-center gap-2 min-w-0 cursor-pointer"
+                >
+                  <Folder className="w-3.5 h-3.5 shrink-0 text-amber-400/80" />
+                  <span className="truncate">{folder}</span>
+                </button>
+                <span className="text-[10px] opacity-70 shrink-0">{count}</span>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteFolder(folder)}
+                  title="Eliminar carpeta"
+                  className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-rose-500/20 text-stone-400 hover:text-rose-300 cursor-pointer transition"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Enlaces rápidos */}
+        <div className="space-y-1 pt-2 border-t border-white/10">
+          <Link
+            to="/minigames"
+            className="w-full px-3 py-1.5 rounded-xl text-xs font-semibold text-stone-300 hover:bg-white/10 flex items-center gap-2"
+          >
+            <span>🕹️</span>
+            <span>Minijuegos Arcade</span>
+          </Link>
+          <Link
+            to="/demo"
+            className="w-full px-3 py-1.5 rounded-xl text-xs font-semibold text-stone-300 hover:bg-white/10 flex items-center gap-2"
+          >
+            <Gamepad2 className="w-3.5 h-3.5" />
+            <span>Demo Interactiva</span>
+          </Link>
+        </div>
+      </nav>
+
+      {/* Pie de barra lateral */}
+      <div className="p-3 border-t border-white/10 flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-xs font-bold text-white truncate">{user.name}</div>
+          <div className="text-[10px] text-stone-400">Docente</div>
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+            className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-stone-200 cursor-pointer"
+          >
+            {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+          </button>
+          <button
+            type="button"
+            onClick={logout}
+            title="Cerrar sesión"
+            className="p-1.5 rounded-lg bg-white/10 hover:bg-rose-500/25 text-stone-300 hover:text-rose-200 cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  const pageTitle =
+    tab === 'evaluation'
+      ? 'Evaluación del Alumnado'
+      : tab === 'community'
+      ? 'Comunidad de Escape Rooms'
+      : selectedFolder === '__all__'
+      ? 'Mis Escape Rooms'
+      : selectedFolder === '__none__'
+      ? 'Sin carpeta'
+      : `Carpeta · ${selectedFolder}`;
+
+  return (
+    <div className="min-h-screen mosaic-geometric-bg text-slate-900 dark:text-slate-100 flex">
+      {/* Sidebar escritorio fija */}
+      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">{sidebarContent}</aside>
+
+      {/* Drawer móvil */}
+      {mobileMenuOpen && (
+        <div
+          onClick={() => setMobileMenuOpen(false)}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs lg:hidden flex"
+        >
+          <div onClick={(e) => e.stopPropagation()} className="w-72 max-w-[85vw] h-full">
+            {sidebarContent}
           </div>
         </div>
-      </header>
+      )}
 
-      <main className="max-w-6xl mx-auto px-4 pt-6 space-y-6">
-        {/* Sesiones activas / recientes */}
-        {tab === 'mine' && sessions.length > 0 && (
-          <section className="magrana-card rounded-2xl border-l-4 border-l-[#15803D] p-4 space-y-2.5">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#15803D] dark:text-emerald-400 flex items-center gap-1.5">
-              <Radio className="w-3.5 h-3.5" />
-              <span>Sesiones en Vivo y Recientes</span>
-            </h2>
-            <div className="flex flex-wrap gap-2">
-              {sessions.map((s) => (
-                <Link
-                  key={s.id}
-                  to={`/session/${s.id}`}
-                  className="px-3.5 py-2 rounded-xl bg-[#EBE3DA]/60 dark:bg-slate-900 border border-[#D9CEC3] dark:border-slate-700 hover:border-[#15803D] text-xs flex items-center gap-2 transition"
-                >
-                  <span className="font-mono font-extrabold text-[#78350F] dark:text-amber-300">{s.pin_code}</span>
-                  <span className="font-bold text-slate-900 dark:text-white">{s.title}</span>
-                  <span
-                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                      s.status === 'finished'
-                        ? 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
-                        : 'bg-[#15803D]/15 text-[#15803D] dark:text-emerald-300'
-                    }`}
-                  >
-                    {s.status === 'finished' ? 'Finalizada' : s.status === 'paused' ? 'Pausa' : 'En vivo'}
-                  </span>
-                </Link>
-              ))}
+      {/* Contenido principal */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="sticky top-0 z-30 border-b border-[#D9CEC3] dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
+          <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                className="lg:hidden p-2 rounded-xl border border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                <Menu className="w-4 h-4" />
+              </button>
+              <div className="min-w-0">
+                <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white truncate">
+                  {pageTitle}
+                </h1>
+              </div>
             </div>
-          </section>
-        )}
 
-        {tab === 'mine' ? (
-          loadingRooms ? (
-            <div className="text-center py-16 text-xs text-slate-500 dark:text-slate-400">Cargando tus Escape Rooms...</div>
-          ) : rooms.length === 0 ? (
-            <div className="magrana-card rounded-3xl border-dashed p-12 text-center space-y-4">
-              <div className="text-5xl">🔐</div>
-              <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">Aún no has creado ningún Escape Room</h2>
-              <p className="text-xs text-slate-600 dark:text-slate-300 max-w-md mx-auto">
-                Pulsa <strong>«Crear con IA»</strong>, pega tus apuntes y tu temática, y en minutos tendrás salas, oscuridad con linterna, minijuegos y enigmas listos para clase.
-              </p>
-              <div className="flex justify-center gap-2">
+            {tab === 'mine' && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCreateFolder}
+                  className="hidden sm:inline-flex px-3 py-1.5 rounded-xl border border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold items-center gap-1.5 cursor-pointer"
+                >
+                  <FolderPlus className="w-3.5 h-3.5" />
+                  <span>Nueva carpeta</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setShowAiModal(true)}
-                  className="px-5 py-2.5 rounded-xl bg-[#78350F] hover:bg-[#5C280B] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+                  className="px-3.5 py-1.5 rounded-xl bg-[#78350F] hover:bg-[#5C280B] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
                 >
-                  <Sparkles className="w-4 h-4" />
+                  <Sparkles className="w-3.5 h-3.5" />
                   <span>Crear con IA</span>
                 </button>
-                <Link
-                  to="/demo"
-                  className="px-4 py-2.5 rounded-xl border border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-slate-800 dark:text-white text-xs font-bold inline-flex items-center gap-1.5"
-                >
-                  <Gamepad2 className="w-4 h-4" />
-                  <span>Ver Demo</span>
-                </Link>
               </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {rooms.map((rm) => {
-                const sk = getSkin(rm.theme_skin);
-                return (
-                  <div
-                    key={rm.id}
-                    className="magrana-card rounded-2xl p-5 flex flex-col justify-between gap-4 hover:shadow-md transition"
+            )}
+          </div>
+        </header>
+
+        <main className="max-w-6xl w-full mx-auto px-4 py-6 space-y-6 flex-1">
+          {/* Sesiones activas / recientes */}
+          {tab === 'mine' && sessions.length > 0 && (
+            <section className="magrana-card rounded-2xl border-l-4 border-l-[#15803D] p-4 space-y-2.5">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#15803D] dark:text-emerald-400 flex items-center gap-1.5">
+                <Radio className="w-3.5 h-3.5" />
+                <span>Sesiones en Vivo y Recientes</span>
+              </h2>
+              <div className="flex flex-wrap gap-2">
+                {sessions.map((s) => (
+                  <Link
+                    key={s.id}
+                    to={`/session/${s.id}`}
+                    className="px-3.5 py-2 rounded-xl bg-[#EBE3DA]/60 dark:bg-slate-900 border border-[#D9CEC3] dark:border-slate-700 hover:border-[#15803D] text-xs flex items-center gap-2 transition"
                   >
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-extrabold text-[#78350F] dark:text-amber-300">{s.pin_code}</span>
+                    <span className="font-bold text-slate-900 dark:text-white">{s.title}</span>
+                    <span
+                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                        s.status === 'finished'
+                          ? 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                          : 'bg-[#15803D]/15 text-[#15803D] dark:text-emerald-300'
+                      }`}
+                    >
+                      {s.status === 'finished' ? 'Finalizada' : s.status === 'paused' ? 'Pausa' : 'En vivo'}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {tab === 'evaluation' ? (
+            <EvaluationView teacherId={user.id} rooms={rooms} controlClasses={controlClasses} />
+          ) : tab === 'mine' ? (
+            loadingRooms ? (
+              <div className="text-center py-16 text-xs text-slate-500 dark:text-slate-400">
+                Cargando tus Escape Rooms...
+              </div>
+            ) : filteredRooms.length === 0 ? (
+              <div className="magrana-card rounded-3xl border-dashed p-12 text-center space-y-4">
+                <div className="text-5xl">🔐</div>
+                <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                  {rooms.length === 0
+                    ? 'Aún no has creado ningún Escape Room'
+                    : 'No hay Escape Rooms en esta carpeta'}
+                </h2>
+                <p className="text-xs text-slate-600 dark:text-slate-300 max-w-md mx-auto">
+                  Pulsa <strong>«Crear con IA»</strong>, pega tus apuntes y tu temática, y en minutos tendrás salas, oscuridad con linterna, minijuegos y enigmas listos para clase.
+                </p>
+                <div className="flex justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAiModal(true)}
+                    className="px-5 py-2.5 rounded-xl bg-[#78350F] hover:bg-[#5C280B] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>Crear con IA</span>
+                  </button>
+                  <Link
+                    to="/demo"
+                    className="px-4 py-2.5 rounded-xl border border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-slate-800 dark:text-white text-xs font-bold inline-flex items-center gap-1.5"
+                  >
+                    <Gamepad2 className="w-4 h-4" />
+                    <span>Ver Demo</span>
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {filteredRooms.map((rm) => {
+                  const sk = getSkin(rm.theme_skin);
+                  const curFolder = getRoomFolder(rm) || '';
+                  const evalStyle = rm.grading_config?.evaluation_style || (rm.grading_mode === 'graded' ? 'graded' : 'manual');
+                  return (
+                    <div
+                      key={rm.id}
+                      className="magrana-card rounded-2xl p-5 flex flex-col justify-between gap-4 hover:shadow-md transition"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${sk.accentBadge}`}>
+                            {sk.icon} {sk.label}
+                          </span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EBE3DA] dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                            {evalStyle === 'graded' ? '📊 Evaluado' : evalStyle === 'formative' ? '🎯 Formativo' : '📝 Manual'}
+                          </span>
+                        </div>
+                        <h3 className="text-base font-extrabold text-slate-900 dark:text-white">{rm.title}</h3>
+                        {rm.subject && (
+                          <div className="text-[11px] font-bold text-[#78350F] dark:text-amber-400">{rm.subject}</div>
+                        )}
+                        <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">{rm.description}</p>
+
+                        {/* Selector rápido de carpeta */}
+                        <div className="pt-1">
+                          <select
+                            value={curFolder}
+                            onChange={(e) => handleMoveRoomToFolder(rm, e.target.value)}
+                            aria-label="Mover a carpeta"
+                            className="magrana-input text-[11px] font-semibold px-2.5 py-1 rounded-lg max-w-full"
+                          >
+                            <option value="">📁 Sin carpeta</option>
+                            {allFolders.map((f) => (
+                              <option key={f} value={f}>
+                                📁 {f}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#D9CEC3]/70 dark:border-slate-700/80 flex-wrap">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLaunchingRoom(rm);
+                              setLaunchClassId('');
+                              setLaunchEdukardId(edukardRooms[0]?.id || '');
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer shadow-sm"
+                          >
+                            <Rocket className="w-3.5 h-3.5" />
+                            <span>Lanzar</span>
+                          </button>
+                          <Link
+                            to={`/editor/${rm.id}`}
+                            className="px-2.5 py-1.5 rounded-xl bg-[#78350F]/10 hover:bg-[#78350F]/20 text-[#78350F] dark:bg-amber-500/20 dark:hover:bg-amber-500/30 dark:text-amber-300 text-xs font-bold inline-flex items-center gap-1"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Editar</span>
+                          </Link>
+                          <Link
+                            to={`/preview/${rm.id}`}
+                            className="p-1.5 rounded-xl border border-[#D9CEC3] dark:border-slate-700 bg-[#EBE3DA]/50 dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200"
+                            title="Probar como alumno"
+                          >
+                            <Gamepad2 className="w-3.5 h-3.5" />
+                          </Link>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteRoom(rm)}
+                          className="p-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 cursor-pointer"
+                          title="Eliminar"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {communityRooms.length === 0 ? (
+                <div className="col-span-full py-12 text-center text-xs text-slate-500 dark:text-slate-400">
+                  Todavía no hay Escape Rooms públicos compartidos en la Comunidad.
+                </div>
+              ) : (
+                communityRooms.map((rm) => {
+                  const sk = getSkin(rm.theme_skin);
+                  return (
+                    <div key={rm.id} className="magrana-card rounded-2xl p-5 flex flex-col justify-between gap-4">
+                      <div className="space-y-2">
                         <span className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${sk.accentBadge}`}>
                           {sk.icon} {sk.label}
                         </span>
-                        <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                          {rm.time_limit_minutes > 0 ? `${rm.time_limit_minutes} min` : 'Sin límite'}
-                        </span>
-                      </div>
-                      <h3 className="text-base font-extrabold text-slate-900 dark:text-white">{rm.title}</h3>
-                      {rm.subject && (
-                        <div className="text-[11px] font-bold text-[#78350F] dark:text-amber-400">{rm.subject}</div>
-                      )}
-                      <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">{rm.description}</p>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#D9CEC3]/70 dark:border-slate-700/80 flex-wrap">
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setLaunchingRoom(rm);
-                            setLaunchClassId('');
-                            setLaunchEdukardId('');
-                          }}
-                          className="px-3 py-1.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer shadow-sm"
-                        >
-                          <Rocket className="w-3.5 h-3.5" />
-                          <span>Lanzar</span>
-                        </button>
-                        <Link
-                          to={`/editor/${rm.id}`}
-                          className="px-2.5 py-1.5 rounded-xl bg-[#78350F]/10 hover:bg-[#78350F]/20 text-[#78350F] dark:bg-amber-500/20 dark:hover:bg-amber-500/30 dark:text-amber-300 text-xs font-bold inline-flex items-center gap-1"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>Editar</span>
-                        </Link>
-                        <Link
-                          to={`/preview/${rm.id}`}
-                          className="p-1.5 rounded-xl border border-[#D9CEC3] dark:border-slate-700 bg-[#EBE3DA]/50 dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200"
-                          title="Probar como alumno"
-                        >
-                          <Gamepad2 className="w-3.5 h-3.5" />
-                        </Link>
+                        <h3 className="text-base font-extrabold text-slate-900 dark:text-white">{rm.title}</h3>
+                        <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">{rm.description}</p>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">Por {rm.author_name || 'Docente'}</div>
                       </div>
                       <button
                         type="button"
-                        onClick={() => handleDeleteRoom(rm)}
-                        className="p-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-amber-400 cursor-pointer"
-                        title="Eliminar"
+                        onClick={() => handleCloneCommunity(rm)}
+                        className="w-full py-2 rounded-xl bg-[#78350F] hover:bg-[#5C280B] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Clonar a mis Escape Rooms</span>
                       </button>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
-          )
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {communityRooms.length === 0 ? (
-              <div className="col-span-full py-12 text-center text-xs text-slate-500 dark:text-slate-400">
-                Todavía no hay Escape Rooms públicos compartidos en la Comunidad.
-              </div>
-            ) : (
-              communityRooms.map((rm) => {
-                const sk = getSkin(rm.theme_skin);
-                return (
-                  <div key={rm.id} className="magrana-card rounded-2xl p-5 flex flex-col justify-between gap-4">
-                    <div className="space-y-2">
-                      <span className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${sk.accentBadge}`}>
-                        {sk.icon} {sk.label}
-                      </span>
-                      <h3 className="text-base font-extrabold text-slate-900 dark:text-white">{rm.title}</h3>
-                      <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">{rm.description}</p>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">Por {rm.author_name || 'Docente'}</div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleCloneCommunity(rm)}
-                      className="w-full py-2 rounded-xl bg-[#78350F] hover:bg-[#5C280B] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Clonar a mis Escape Rooms</span>
-                    </button>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        )}
-      </main>
+          )}
+        </main>
+      </div>
 
       {/* Modal Lanzar Sesión PIN */}
       {launchingRoom && (
