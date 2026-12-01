@@ -92,7 +92,7 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
       "x": 15, "y": 55, "w": 18, "h": 22,
       "sticker_icon": "🔦",
       "action_type": "pickup|clue|challenge|portal|collab_gate|exit",
-      "challenge_type": null,
+      "challenge_type": "null | numeric | word | quiz | item | sequence | order_match | minigame",
       "target_scene_temp_id": null,
       "required_item_id": null,
       "required_hotspot_temp_ids": [],
@@ -102,7 +102,16 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
       "reward_payload": { "message": "...", "clue_text": "...", "grant_item": { "id": "item_1", "name": "...", "icon": "🔑", "description": "..." } }
     }
   ]
-}`;
+}
+
+FORMATOS EXACTOS SEGÚN challenge_type (ÚSALOS TAL CUAL):
+- "quiz" (test): public_config: { "prompt": "Responde para desbloquear", "questions": [{ "text": "¿Pregunta?", "options": ["Opción A", "Opción B", "Opción C"] }] }, solution_config: { "correct_indices": [0] }
+- "numeric" (candado numérico): public_config: { "prompt": "...", "digits": 4 }, solution_config: { "code": "4827" }
+- "word" (contraseña/palabra): public_config: { "prompt": "..." }, solution_config: { "accepted_words": ["mitocondria", "mitocondrias"] }
+- "sequence" (direccional): public_config: { "prompt": "...", "sequence_mode": "directions", "sequence_length": 4 }, solution_config: { "sequence": ["U","R","D","L"] }
+- "order_match" (ordenar pasos): public_config: { "prompt": "...", "items": ["Paso 1", "Paso 2", "Paso 3"] }, solution_config: { "correct_order": [0, 1, 2] }
+- "item" (usar objeto): public_config: { "prompt": "..." }, solution_config: { "required_item_id": "item_1" }
+- "minigame": public_config: { "prompt": "...", "minigame_kind": "dino_jump", "minigame_difficulty": "normal" }, solution_config: {}`;
   }, [themeIdea, subject, notes, skin, sceneCount, timeLimit, includeDarkRoom, includeMinigames, isCollaborative]);
 
   const handleCopyPrompt = async () => {
@@ -228,6 +237,86 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
           : [];
         const hintsArr = Array.isArray(hs.hints) ? hs.hints : [];
 
+        // Normalizar action_type y challenge_type para tolerar sinónimos generados por la IA
+        const actionType = ['clue', 'pickup', 'challenge', 'portal', 'collab_gate', 'exit'].includes(hs.action_type)
+          ? hs.action_type
+          : 'clue';
+        const pubCfg: Record<string, any> = { ...(hs.public_config || {}) };
+        const solCfg: Record<string, any> = { ...(hs.solution_config || {}) };
+
+        const rawCt = String(hs.challenge_type || '').trim().toLowerCase();
+        let challengeType: string | null = null;
+        if (['numeric', 'word', 'quiz', 'item', 'sequence', 'order_match', 'minigame'].includes(rawCt)) {
+          challengeType = rawCt;
+        } else if (
+          ['test', 'multiple_choice', 'mcq', 'trivia', 'question', 'questions', 'cuestionario'].includes(rawCt) ||
+          Array.isArray(pubCfg.questions) ||
+          Array.isArray(pubCfg.options)
+        ) {
+          challengeType = 'quiz';
+        } else if (['text', 'password', 'string', 'keyword', 'palabra', 'contrasena', 'contraseña'].includes(rawCt)) {
+          challengeType = 'word';
+        } else if (['number', 'pin', 'code', 'padlock', 'numerico', 'numérico'].includes(rawCt)) {
+          challengeType = 'numeric';
+        } else if (['directional', 'directions', 'arrows', 'direccional'].includes(rawCt)) {
+          challengeType = 'sequence';
+        } else if (['order', 'sort', 'match', 'ordering', 'ordenar'].includes(rawCt)) {
+          challengeType = 'order_match';
+        } else if (['object', 'key', 'inventory', 'objeto'].includes(rawCt)) {
+          challengeType = 'item';
+        } else if (pubCfg.minigame_kind) {
+          challengeType = 'minigame';
+        } else if (actionType === 'challenge' || actionType === 'exit') {
+          challengeType = 'numeric';
+        }
+
+        // Normalizar estructura interna según tipo de reto
+        if (challengeType === 'quiz') {
+          if (!Array.isArray(pubCfg.questions) && Array.isArray(pubCfg.options)) {
+            pubCfg.questions = [
+              {
+                text: String(pubCfg.question || pubCfg.prompt || hs.title || 'Pregunta'),
+                options: pubCfg.options.map(String),
+              },
+            ];
+          }
+          if (Array.isArray(pubCfg.questions)) {
+            pubCfg.questions = pubCfg.questions.map((q: any) => ({
+              text: String(q?.text || q?.question || q?.prompt || 'Pregunta'),
+              options: Array.isArray(q?.options) ? q.options.map(String) : ['Opción A', 'Opción B', 'Opción C'],
+            }));
+          }
+          if (!Array.isArray(solCfg.correct_indices)) {
+            if (typeof solCfg.correct_index === 'number') {
+              solCfg.correct_indices = [solCfg.correct_index];
+            } else if (typeof solCfg.answer === 'number') {
+              solCfg.correct_indices = [solCfg.answer];
+            } else if (typeof solCfg.correct_answer === 'string' && Array.isArray(pubCfg.questions?.[0]?.options)) {
+              const found = pubCfg.questions[0].options.findIndex(
+                (o: string) => o.trim().toLowerCase() === solCfg.correct_answer.trim().toLowerCase()
+              );
+              solCfg.correct_indices = [found >= 0 ? found : 0];
+            } else {
+              solCfg.correct_indices = (pubCfg.questions || [0]).map(() => 0);
+            }
+          }
+        } else if (challengeType === 'numeric') {
+          const rawCode = String(solCfg.code ?? solCfg.pin ?? solCfg.answer ?? solCfg.solution ?? '').replace(/\D/g, '');
+          if (rawCode) {
+            solCfg.code = rawCode;
+            if (!pubCfg.digits) pubCfg.digits = Math.max(3, rawCode.length);
+          }
+        } else if (challengeType === 'word') {
+          if (!Array.isArray(solCfg.accepted_words)) {
+            if (Array.isArray(solCfg.words)) {
+              solCfg.accepted_words = solCfg.words.map(String);
+            } else {
+              const single = solCfg.word ?? solCfg.password ?? solCfg.answer ?? solCfg.solution ?? solCfg.code;
+              if (single) solCfg.accepted_words = [String(single)];
+            }
+          }
+        }
+
         hotspotRows.push({
           id: realId,
           room_id: roomRow.id,
@@ -238,20 +327,14 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
           w: Math.max(8, Math.min(40, Number(hs.w) || 18)),
           h: Math.max(8, Math.min(40, Number(hs.h) || 20)),
           sticker_icon: hs.sticker_icon || null,
-          action_type: ['clue', 'pickup', 'challenge', 'portal', 'collab_gate', 'exit'].includes(hs.action_type)
-            ? hs.action_type
-            : 'clue',
-          challenge_type: ['numeric', 'word', 'quiz', 'item', 'sequence', 'order_match', 'minigame'].includes(
-            hs.challenge_type
-          )
-            ? hs.challenge_type
-            : null,
+          action_type: actionType,
+          challenge_type: challengeType,
           target_scene_id: targetSceneId,
           required_item_id: hs.required_item_id || null,
           consume_required_item: Boolean(hs.consume_required_item),
           required_hotspot_ids: reqIds,
           collab_gate_key: hs.collab_gate_key || null,
-          public_config: hs.public_config || {},
+          public_config: pubCfg,
           hint_count: hintsArr.length,
           order_index: idx,
         });
@@ -260,7 +343,7 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
           hotspot_id: realId,
           room_id: roomRow.id,
           teacher_id: teacherId,
-          solution_config: hs.solution_config || {},
+          solution_config: solCfg,
           hints: hintsArr,
           reward_payload: hs.reward_payload || {},
         });
