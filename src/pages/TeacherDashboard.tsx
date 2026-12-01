@@ -199,7 +199,7 @@ export default function TeacherDashboard() {
           className="magrana-card max-w-md w-full rounded-3xl p-7 space-y-4 shadow-xl"
         >
           <div className="text-center space-y-1.5">
-            <img src="/logo_new.jpg" alt="Magrana" className="w-12 h-12 rounded-xl mx-auto border border-[#CBDAD5] dark:border-slate-700" />
+            <img src="/logo_new.jpg" alt="Magrana" className="w-12 h-12 rounded-xl mx-auto border border-[#D7CFE8] dark:border-slate-700" />
             <h1 className="text-xl font-extrabold text-slate-900 dark:text-white">Magrana Escape · Docentes</h1>
             <p className="text-xs text-slate-600 dark:text-slate-300">Inicia sesión con tu cuenta de Magrana EDU</p>
           </div>
@@ -226,12 +226,12 @@ export default function TeacherDashboard() {
           />
           <button
             type="submit"
-            className="w-full py-3 rounded-2xl bg-[#0F766E] hover:bg-[#115E59] text-white font-bold text-sm cursor-pointer transition shadow-sm"
+            className="w-full py-3 rounded-2xl bg-[#6D28D9] hover:bg-[#5B21B6] text-white font-bold text-sm cursor-pointer transition shadow-sm"
           >
             Entrar al Panel Docente
           </button>
           <div className="text-center">
-            <Link to="/" className="text-xs text-slate-500 dark:text-slate-400 hover:text-[#0F766E] dark:hover:text-rose-300">
+            <Link to="/" className="text-xs text-slate-500 dark:text-slate-400 hover:text-[#6D28D9] dark:hover:text-rose-300">
               ← Volver a inicio
             </Link>
           </div>
@@ -242,36 +242,36 @@ export default function TeacherDashboard() {
 
   return (
     <div className="min-h-screen mosaic-geometric-bg text-slate-900 dark:text-slate-100 pb-14">
-      <header className="sticky top-0 z-30 border-b border-[#CBDAD5] dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#D7CFE8] dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
         <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link
               to="/"
-              className="p-2 rounded-xl border border-[#CBDAD5] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#E1EBE7] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition"
+              className="p-2 rounded-xl border border-[#D7CFE8] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EAE4F5] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition"
             >
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <img
               src="/logo_new.jpg"
               alt="Magrana"
-              className="w-9 h-9 rounded-xl object-contain border border-[#CBDAD5] dark:border-slate-700 hidden sm:block"
+              className="w-9 h-9 rounded-xl object-contain border border-[#D7CFE8] dark:border-slate-700 hidden sm:block"
             />
             <div>
               <h1 className="text-base font-extrabold text-slate-900 dark:text-white">
-                Panel Docente · <span className="text-[#0F766E] dark:text-teal-400">Magrana Escape</span>
+                Panel Docente · <span className="text-[#6D28D9] dark:text-violet-400">Magrana Escape</span>
               </h1>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">{user.name}</p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <div className="inline-flex rounded-xl bg-[#E1EBE7] dark:bg-slate-800 p-0.5 text-xs font-bold border border-[#CBDAD5] dark:border-slate-700">
+            <div className="inline-flex rounded-xl bg-[#EAE4F5] dark:bg-slate-800 p-0.5 text-xs font-bold border border-[#D7CFE8] dark:border-slate-700">
               <button
                 type="button"
                 onClick={() => setTab('mine')}
                 className={`px-3 py-1.5 rounded-lg cursor-pointer transition ${
                   tab === 'mine'
-                    ? 'bg-[#0F766E] text-white shadow-sm'
+                    ? 'bg-[#6D28D9] text-white shadow-sm'
                     : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -282,7 +282,7 @@ export default function TeacherDashboard() {
                 onClick={() => setTab('community')}
                 className={`px-3 py-1.5 rounded-lg inline-flex items-center gap-1 cursor-pointer transition ${
                   tab === 'community'
-                    ? 'bg-[#0F766E] text-white shadow-sm'
+                    ? 'bg-[#6D28D9] text-white shadow-sm'
                     : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -294,7 +294,7 @@ export default function TeacherDashboard() {
             <button
               type="button"
               onClick={() => setShowAiModal(true)}
-              className="px-4 py-2 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm transition"
+              className="px-4 py-2 rounded-xl bg-[#6D28D9] hover:bg-[#5B21B6] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm transition"
             >
               <Sparkles className="w-4 h-4" />
               <span>Crear con IA</span>
@@ -303,7 +303,7 @@ export default function TeacherDashboard() {
               type="button"
               disabled={creatingBlank}
               onClick={handleCreateBlank}
-              className="px-3.5 py-2 rounded-xl border border-[#CBDAD5] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#E1EBE7] dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition"
+              className="px-3.5 py-2 rounded-xl border border-[#D7CFE8] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EAE4F5] dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition"
             >
               <Plus className="w-4 h-4" />
               <span>Desde cero</span>
@@ -312,7 +312,7 @@ export default function TeacherDashboard() {
               type="button"
               onClick={toggleTheme}
               title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-              className="p-2 rounded-xl border border-[#CBDAD5] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#E1EBE7] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer transition"
+              className="p-2 rounded-xl border border-[#D7CFE8] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EAE4F5] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer transition"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
@@ -320,7 +320,7 @@ export default function TeacherDashboard() {
               type="button"
               onClick={logout}
               title="Cerrar sesión"
-              className="p-2 rounded-xl border border-[#CBDAD5] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-500/20 text-slate-600 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-300 cursor-pointer transition"
+              className="p-2 rounded-xl border border-[#D7CFE8] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-500/20 text-slate-600 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-300 cursor-pointer transition"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -341,9 +341,9 @@ export default function TeacherDashboard() {
                 <Link
                   key={s.id}
                   to={`/session/${s.id}`}
-                  className="px-3.5 py-2 rounded-xl bg-[#E1EBE7]/60 dark:bg-slate-900 border border-[#CBDAD5] dark:border-slate-700 hover:border-[#15803D] text-xs flex items-center gap-2 transition"
+                  className="px-3.5 py-2 rounded-xl bg-[#EAE4F5]/60 dark:bg-slate-900 border border-[#D7CFE8] dark:border-slate-700 hover:border-[#15803D] text-xs flex items-center gap-2 transition"
                 >
-                  <span className="font-mono font-extrabold text-[#0F766E] dark:text-amber-300">{s.pin_code}</span>
+                  <span className="font-mono font-extrabold text-[#6D28D9] dark:text-amber-300">{s.pin_code}</span>
                   <span className="font-bold text-slate-900 dark:text-white">{s.title}</span>
                   <span
                     className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
@@ -374,14 +374,14 @@ export default function TeacherDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowAiModal(true)}
-                  className="px-5 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+                  className="px-5 py-2.5 rounded-xl bg-[#6D28D9] hover:bg-[#5B21B6] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
                 >
                   <Sparkles className="w-4 h-4" />
                   <span>Crear con IA</span>
                 </button>
                 <Link
                   to="/demo"
-                  className="px-4 py-2.5 rounded-xl border border-[#CBDAD5] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#E1EBE7] dark:hover:bg-slate-700 text-slate-800 dark:text-white text-xs font-bold inline-flex items-center gap-1.5"
+                  className="px-4 py-2.5 rounded-xl border border-[#D7CFE8] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EAE4F5] dark:hover:bg-slate-700 text-slate-800 dark:text-white text-xs font-bold inline-flex items-center gap-1.5"
                 >
                   <Gamepad2 className="w-4 h-4" />
                   <span>Ver Demo</span>
@@ -408,12 +408,12 @@ export default function TeacherDashboard() {
                       </div>
                       <h3 className="text-base font-extrabold text-slate-900 dark:text-white">{rm.title}</h3>
                       {rm.subject && (
-                        <div className="text-[11px] font-bold text-[#0F766E] dark:text-teal-400">{rm.subject}</div>
+                        <div className="text-[11px] font-bold text-[#6D28D9] dark:text-violet-400">{rm.subject}</div>
                       )}
                       <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">{rm.description}</p>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#CBDAD5]/70 dark:border-slate-700/80 flex-wrap">
+                    <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#D7CFE8]/70 dark:border-slate-700/80 flex-wrap">
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
@@ -429,14 +429,14 @@ export default function TeacherDashboard() {
                         </button>
                         <Link
                           to={`/editor/${rm.id}`}
-                          className="px-2.5 py-1.5 rounded-xl bg-[#0F766E]/10 hover:bg-[#0F766E]/20 text-[#0F766E] dark:bg-teal-500/20 dark:hover:bg-teal-500/30 dark:text-teal-300 text-xs font-bold inline-flex items-center gap-1"
+                          className="px-2.5 py-1.5 rounded-xl bg-[#6D28D9]/10 hover:bg-[#6D28D9]/20 text-[#6D28D9] dark:bg-violet-500/20 dark:hover:bg-violet-500/30 dark:text-violet-300 text-xs font-bold inline-flex items-center gap-1"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                           <span>Editar</span>
                         </Link>
                         <Link
                           to={`/preview/${rm.id}`}
-                          className="p-1.5 rounded-xl border border-[#CBDAD5] dark:border-slate-700 bg-[#E1EBE7]/50 dark:bg-slate-800 hover:bg-[#E1EBE7] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200"
+                          className="p-1.5 rounded-xl border border-[#D7CFE8] dark:border-slate-700 bg-[#EAE4F5]/50 dark:bg-slate-800 hover:bg-[#EAE4F5] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200"
                           title="Probar como alumno"
                         >
                           <Gamepad2 className="w-3.5 h-3.5" />
@@ -445,7 +445,7 @@ export default function TeacherDashboard() {
                       <button
                         type="button"
                         onClick={() => handleDeleteRoom(rm)}
-                        className="p-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-teal-400 cursor-pointer"
+                        className="p-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-violet-400 cursor-pointer"
                         title="Eliminar"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -478,7 +478,7 @@ export default function TeacherDashboard() {
                     <button
                       type="button"
                       onClick={() => handleCloneCommunity(rm)}
-                      className="w-full py-2 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+                      className="w-full py-2 rounded-xl bg-[#6D28D9] hover:bg-[#5B21B6] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>Clonar a mis Escape Rooms</span>
@@ -510,7 +510,7 @@ export default function TeacherDashboard() {
               <button
                 type="button"
                 onClick={() => setLaunchingRoom(null)}
-                className="p-1.5 rounded-lg bg-[#E1EBE7] dark:bg-slate-800 text-slate-700 dark:text-slate-300 cursor-pointer"
+                className="p-1.5 rounded-lg bg-[#EAE4F5] dark:bg-slate-800 text-slate-700 dark:text-slate-300 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

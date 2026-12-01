@@ -3,17 +3,17 @@
 
 :root {
   color-scheme: light;
-  --color-background: #EEF3F1;
+  --color-background: #F4F1FA;
   --color-foreground: #0F172A;
-  --color-primary: #0F766E;
-  --color-primary-hover: #115E59;
+  --color-primary: #6D28D9;
+  --color-primary-hover: #5B21B6;
   --color-card: #FFFFFF;
-  --color-border: #CBDAD5;
+  --color-border: #D7CFE8;
   --color-muted: #475569;
-  --color-well: #E1EBE7;
+  --color-well: #EAE4F5;
   --color-magrana-red: #9F1239;
   --color-magrana-navy: #1E293B;
-  --color-magrana-teal: #0F766E;
+  --color-magrana-teal: #6D28D9;
   --color-magrana-emerald: #15803D;
   --color-magrana-amber: #B45309;
   --color-magrana-terracotta: #C2410C;
@@ -21,14 +21,14 @@
 
 .dark {
   color-scheme: dark;
-  --color-background: #0B1315;
+  --color-background: #110D1C;
   --color-foreground: #F8FAFC;
-  --color-primary: #14B8A6;
-  --color-primary-hover: #2DD4BF;
-  --color-card: #132226;
-  --color-border: #264148;
+  --color-primary: #8B5CF6;
+  --color-primary-hover: #A78BFA;
+  --color-card: #1B152B;
+  --color-border: #352B52;
   --color-muted: #CBD5E1;
-  --color-well: #0F1A1D;
+  --color-well: #151024;
 }
 
 html,
@@ -80,19 +80,19 @@ body {
 
 .magrana-input:focus {
   outline: none;
-  border-color: #0F766E;
-  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.16);
+  border-color: #6D28D9;
+  box-shadow: 0 0 0 3px rgba(109, 40, 217, 0.16);
 }
 
 .dark .magrana-input {
-  background-color: #0B1315;
+  background-color: #110D1C;
   color: #F8FAFC;
-  border-color: #264148;
+  border-color: #352B52;
 }
 
 .dark .magrana-input:focus {
-  border-color: #2DD4BF;
-  box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.22);
+  border-color: #A78BFA;
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.22);
 }
 
 .magrana-modal {
@@ -112,8 +112,8 @@ body {
 }
 
 @keyframes hotspotPulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(15, 118, 110, 0.65); }
-  50% { box-shadow: 0 0 0 12px rgba(15, 118, 110, 0); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(109, 40, 217, 0.65); }
+  50% { box-shadow: 0 0 0 12px rgba(109, 40, 217, 0); }
 }
 
 .animate-hotspot-pulse {

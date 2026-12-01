@@ -338,12 +338,12 @@ export default function RoomEditor() {
   return (
     <div className="min-h-screen mosaic-geometric-bg text-slate-100 pb-14">
       {/* Cabecera */}
-      <header className="sticky top-0 z-30 border-b border-[#CBDAD5] dark:border-slate-800 bg-white/90 dark:bg-slate-900/95 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#D7CFE8] dark:border-slate-800 bg-white/90 dark:bg-slate-900/95 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Link
               to="/teacher"
-              className="p-2 rounded-xl border border-[#CBDAD5] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#E1EBE7] dark:hover:bg-slate-700 text-slate-700 dark:text-white transition"
+              className="p-2 rounded-xl border border-[#D7CFE8] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EAE4F5] dark:hover:bg-slate-700 text-slate-700 dark:text-white transition"
             >
               <ArrowLeft className="w-4 h-4" />
             </Link>
@@ -364,7 +364,7 @@ export default function RoomEditor() {
               onClick={() => setTab('validator')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border cursor-pointer ${
                 errCount > 0
-                  ? 'bg-rose-500/10 border-rose-500/40 text-rose-700 dark:text-teal-300'
+                  ? 'bg-rose-500/10 border-rose-500/40 text-rose-700 dark:text-violet-300'
                   : warnCount > 0
                   ? 'bg-amber-500/10 border-amber-500/40 text-amber-700 dark:text-amber-300'
                   : 'bg-[#15803D]/10 border-[#15803D]/35 text-[#15803D] dark:text-emerald-300'
@@ -376,12 +376,12 @@ export default function RoomEditor() {
               </span>
             </button>
 
-            <div className="inline-flex rounded-xl bg-[#E1EBE7] dark:bg-slate-800 p-0.5 text-xs font-bold border border-[#CBDAD5] dark:border-slate-700">
+            <div className="inline-flex rounded-xl bg-[#EAE4F5] dark:bg-slate-800 p-0.5 text-xs font-bold border border-[#D7CFE8] dark:border-slate-700">
               <button
                 type="button"
                 onClick={() => setTab('scenes')}
                 className={`px-3 py-1.5 rounded-lg cursor-pointer transition ${
-                  tab === 'scenes' ? 'bg-[#0F766E] text-white shadow-sm' : 'text-slate-700 dark:text-slate-300'
+                  tab === 'scenes' ? 'bg-[#6D28D9] text-white shadow-sm' : 'text-slate-700 dark:text-slate-300'
                 }`}
               >
                 🗺️ Escenas
@@ -390,7 +390,7 @@ export default function RoomEditor() {
                 type="button"
                 onClick={() => setTab('settings')}
                 className={`px-3 py-1.5 rounded-lg cursor-pointer transition ${
-                  tab === 'settings' ? 'bg-[#0F766E] text-white shadow-sm' : 'text-slate-700 dark:text-slate-300'
+                  tab === 'settings' ? 'bg-[#6D28D9] text-white shadow-sm' : 'text-slate-700 dark:text-slate-300'
                 }`}
               >
                 ⚙️ Ajustes
@@ -399,7 +399,7 @@ export default function RoomEditor() {
 
             <Link
               to={`/preview/${room.id}`}
-              className="px-3.5 py-1.5 rounded-xl bg-[#0F766E] hover:bg-[#0D9488] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
+              className="px-3.5 py-1.5 rounded-xl bg-[#6D28D9] hover:bg-[#0D9488] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
             >
               <Gamepad2 className="w-3.5 h-3.5" />
               <span>Probar</span>

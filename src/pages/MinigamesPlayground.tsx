@@ -19,12 +19,12 @@ export default function MinigamesPlayground() {
 
   return (
     <div className="min-h-screen mosaic-geometric-bg text-slate-900 dark:text-slate-100 pb-14">
-      <header className="sticky top-0 z-30 border-b border-[#CBDAD5] dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#D7CFE8] dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
         <div className="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link
               to="/"
-              className="p-2 rounded-xl border border-[#CBDAD5] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#E1EBE7] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition"
+              className="p-2 rounded-xl border border-[#D7CFE8] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EAE4F5] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition"
             >
               <ArrowLeft className="w-4 h-4" />
             </Link>
@@ -39,7 +39,7 @@ export default function MinigamesPlayground() {
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="inline-flex rounded-xl bg-[#E1EBE7] dark:bg-slate-800 p-0.5 text-xs font-bold border border-[#CBDAD5] dark:border-slate-700">
+            <div className="inline-flex rounded-xl bg-[#EAE4F5] dark:bg-slate-800 p-0.5 text-xs font-bold border border-[#D7CFE8] dark:border-slate-700">
               {(['easy', 'normal', 'hard'] as const).map((d) => (
                 <button
                   key={d}
@@ -52,7 +52,7 @@ export default function MinigamesPlayground() {
                   }}
                   className={`px-3 py-1 rounded-lg cursor-pointer transition ${
                     difficulty === d
-                      ? 'bg-[#0F766E] text-white shadow-sm'
+                      ? 'bg-[#6D28D9] text-white shadow-sm'
                       : 'text-slate-700 dark:text-slate-300'
                   }`}
                 >
@@ -64,7 +64,7 @@ export default function MinigamesPlayground() {
               type="button"
               onClick={toggleTheme}
               title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-              className="p-2 rounded-xl border border-[#CBDAD5] dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-[#E1EBE7] dark:hover:bg-slate-700 cursor-pointer"
+              className="p-2 rounded-xl border border-[#D7CFE8] dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-[#EAE4F5] dark:hover:bg-slate-700 cursor-pointer"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
@@ -88,15 +88,15 @@ export default function MinigamesPlayground() {
                 }}
                 className={`w-full p-4 rounded-2xl border text-left flex items-start gap-3 transition cursor-pointer ${
                   active
-                    ? 'bg-[#0F766E]/10 dark:bg-teal-500/15 border-[#0F766E] dark:border-teal-400 text-slate-900 dark:text-white shadow-sm'
-                    : 'magrana-card text-slate-700 dark:text-slate-200 hover:border-[#0F766E]/40'
+                    ? 'bg-[#6D28D9]/10 dark:bg-violet-500/15 border-[#6D28D9] dark:border-violet-400 text-slate-900 dark:text-white shadow-sm'
+                    : 'magrana-card text-slate-700 dark:text-slate-200 hover:border-[#6D28D9]/40'
                 }`}
               >
                 <span className="text-2xl shrink-0">{mg.icon}</span>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-sm font-extrabold text-slate-900 dark:text-white">{mg.title}</span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E1EBE7] dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EAE4F5] dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                       {mg.durationHint}
                     </span>
                   </div>
