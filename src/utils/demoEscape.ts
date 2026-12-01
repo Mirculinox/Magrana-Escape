@@ -190,6 +190,31 @@ export const DEMO_ESCAPE_BUNDLE: DemoEscapeBundle = {
       order_index: 2,
     },
     {
+      id: 'hs-dino-gen',
+      room_id: 'demo-room-1',
+      scene_id: 'scene-lab',
+      title: 'Router Sin Conexión',
+      x: 10,
+      y: 22,
+      w: 22,
+      h: 24,
+      sticker_icon: '🦖',
+      action_type: 'challenge',
+      challenge_type: 'minigame',
+      target_scene_id: null,
+      required_item_id: null,
+      consume_required_item: false,
+      required_hotspot_ids: [],
+      collab_gate_key: null,
+      public_config: {
+        prompt: '¡Se ha ido internet! Supera el minijuego del dinosaurio para reactivar la consola de pistas.',
+        minigame_kind: 'dino_jump',
+        minigame_difficulty: 'easy',
+      },
+      hint_count: 0,
+      order_index: 4,
+    },
+    {
       id: 'hs-exit-door',
       room_id: 'demo-room-1',
       scene_id: 'scene-lab',
@@ -404,6 +429,14 @@ export const DEMO_ESCAPE_BUNDLE: DemoEscapeBundle = {
       reward_payload: {
         message: 'Terminal desbloqueado: ya puedes usar el código numérico 4827 en la Puerta de Salida.',
         clue_text: 'Código de la Puerta de Salida: 4827',
+      },
+    },
+    'hs-dino-gen': {
+      solution_config: { min_duration_ms: 4000 },
+      hints: [],
+      reward_payload: {
+        message: '¡Conexión restaurada! La consola imprime un recordatorio útil.',
+        clue_text: 'Pista extra: recuerda recoger la Linterna antes de entrar al Cuarto del Servidor.',
       },
     },
     'hs-exit-door': {

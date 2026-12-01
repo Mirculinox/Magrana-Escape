@@ -78,13 +78,19 @@ export default function HomePage() {
             </button>
           </form>
 
-          <div className="pt-1">
+          <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
             <Link
               to="/demo"
               className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-lg transition"
             >
               <Gamepad2 className="w-4 h-4" />
               <span>Probar Demo Interactiva («Apagón en el Laboratorio»)</span>
+            </Link>
+            <Link
+              to="/minigames"
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-extrabold text-sm transition"
+            >
+              <span>🕹️ Probar los 6 Minijuegos Arcade</span>
             </Link>
           </div>
         </section>

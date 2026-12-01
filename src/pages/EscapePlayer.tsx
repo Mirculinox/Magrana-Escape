@@ -311,6 +311,8 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
       ok = JSON.stringify(answer.expected) === JSON.stringify(sol.expected);
     } else if (hs.challenge_type === 'item') {
       ok = answer.item_id === hs.required_item_id;
+    } else if (hs.challenge_type === 'minigame') {
+      ok = Boolean(answer.won);
     }
 
     if (!ok) {
@@ -885,6 +887,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
           inventory={run.inventory}
           unlockedHints={run.unlocked_hints?.[activeChallengeHs.id] || []}
           cooldownUntilIso={run.cooldown_until?.[activeChallengeHs.id] || null}
+          minigameFails={run.minigame_fails?.[activeChallengeHs.id] || 0}
           submitting={submitting}
           feedback={challengeFeedback}
           onClose={() => {
@@ -892,6 +895,14 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
             setChallengeFeedback(null);
           }}
           onSubmit={handleSubmitChallenge}
+          onMinigameFail={() => {
+            if (!run || !activeChallengeHs) return;
+            const prev = run.minigame_fails?.[activeChallengeHs.id] || 0;
+            setRun({
+              ...run,
+              minigame_fails: { ...run.minigame_fails, [activeChallengeHs.id]: prev + 1 },
+            });
+          }}
           onRequestHint={handleRequestHint}
         />
       )}

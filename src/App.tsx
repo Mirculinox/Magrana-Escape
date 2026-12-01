@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import HomePage from './pages/HomePage';
 import EscapePlayer from './pages/EscapePlayer';
+import MinigamesPlayground from './pages/MinigamesPlayground';
 
 export default function App() {
   return (
@@ -10,6 +11,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/demo" element={<EscapePlayer isDemo={true} />} />
+          <Route path="/minigames" element={<MinigamesPlayground />} />
           <Route path="/play/:pin" element={<EscapePlayer isDemo={false} />} />
           <Route path="/join/:pin" element={<EscapePlayer isDemo={false} />} />
           <Route path="*" element={<Navigate to="/" replace />} />

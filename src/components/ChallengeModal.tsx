@@ -19,6 +19,7 @@ import type {
   UnlockedHint,
 } from '../types/escape';
 import { getSkin } from '../utils/skins';
+import MinigameRunner from './minigames/MinigameRunner';
 
 interface ChallengeModalProps {
   hotspot: EscapeHotspot;
@@ -26,10 +27,12 @@ interface ChallengeModalProps {
   inventory: InventoryItem[];
   unlockedHints: UnlockedHint[];
   cooldownUntilIso?: string | null;
+  minigameFails?: number;
   submitting?: boolean;
   feedback?: { kind: 'error' | 'info' | 'success'; text: string } | null;
   onClose: () => void;
   onSubmit: (answer: Record<string, any>, usedItemId?: string | null) => void;
+  onMinigameFail?: () => void;
   onRequestHint?: () => void;
 }
 
@@ -46,10 +49,12 @@ export default function ChallengeModal({
   inventory,
   unlockedHints,
   cooldownUntilIso,
+  minigameFails = 0,
   submitting = false,
   feedback,
   onClose,
   onSubmit,
+  onMinigameFail,
   onRequestHint,
 }: ChallengeModalProps) {
   const skinMeta = getSkin(skin);
@@ -168,7 +173,11 @@ export default function ChallengeModal({
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-0.5">
             <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${skinMeta.accentBadge}`}>
-              {hotspot.action_type === 'exit' ? '🚪 Salida Final' : '🔒 Reto / Candado'}
+              {hotspot.action_type === 'exit'
+                ? '🚪 Salida Final'
+                : cType === 'minigame'
+                ? '🕹️ Minijuego Arcade'
+                : '🔒 Reto / Candado'}
             </span>
             <h3 className="text-lg font-black text-white pt-1">{hotspot.title}</h3>
           </div>
@@ -212,6 +221,16 @@ export default function ChallengeModal({
         )}
 
         {/* CUERPO DEL RETO */}
+        {cType === 'minigame' ? (
+          <MinigameRunner
+            kind={cfg.minigame_kind || 'dino_jump'}
+            difficulty={cfg.minigame_difficulty || 'normal'}
+            skin={skin}
+            failsCount={minigameFails}
+            onWin={(res) => onSubmit({ won: true, elapsed_ms: res.elapsed_ms, score: res.score })}
+            onFail={() => onMinigameFail?.()}
+          />
+        ) : (
         <form onSubmit={handleConfirm} className="space-y-4">
           {/* 1. CANDADO NUMÉRICO */}
           {cType === 'numeric' && (
@@ -499,6 +518,7 @@ export default function ChallengeModal({
             <span>{submitting ? 'Comprobando...' : 'Probar solución'}</span>
           </button>
         </form>
+        )}
 
         {/* Pistas progresivas */}
         {(unlockedHints.length > 0 || (hintsRemaining > 0 && onRequestHint)) && (
