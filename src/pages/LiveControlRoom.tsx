@@ -320,12 +320,12 @@ export default function LiveControlRoom() {
 
   return (
     <div className="min-h-screen mosaic-geometric-bg text-slate-100 pb-14">
-      <header className="sticky top-0 z-30 border-b border-[#D8CEBF] dark:border-slate-800 bg-white/90 dark:bg-slate-900/95 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#CBDAD5] dark:border-slate-800 bg-white/90 dark:bg-slate-900/95 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link
               to="/teacher"
-              className="p-2 rounded-xl border border-[#D8CEBF] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EAE2D8] dark:hover:bg-slate-700 text-slate-700 dark:text-white transition"
+              className="p-2 rounded-xl border border-[#CBDAD5] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#E1EBE7] dark:hover:bg-slate-700 text-slate-700 dark:text-white transition"
             >
               <ArrowLeft className="w-4 h-4" />
             </Link>
@@ -342,7 +342,7 @@ export default function LiveControlRoom() {
                       setTimeout(() => setCopiedPin(false), 2000);
                     }
                   }}
-                  className="px-2.5 py-0.5 rounded-lg bg-[#9F1239]/10 dark:bg-amber-500/20 border border-[#9F1239]/30 dark:border-amber-400/40 text-[#9F1239] dark:text-amber-300 font-mono text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                  className="px-2.5 py-0.5 rounded-lg bg-[#0F766E]/10 dark:bg-amber-500/20 border border-[#0F766E]/30 dark:border-amber-400/40 text-[#0F766E] dark:text-amber-300 font-mono text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
                   title="Copiar enlace directo para alumnos"
                 >
                   <span>PIN: {session.pin_code}</span>

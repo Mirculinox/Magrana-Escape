@@ -926,33 +926,78 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
               </div>
 
               {/* Mapa de salas principales */}
-              {mainRooms.length > 1 && (
-                <div className={`rounded-2xl border p-4 space-y-2.5 ${skinMeta.panelBg} ${skinMeta.panelBorder}`}>
-                  <h3 className="text-xs font-black uppercase tracking-wider flex items-center gap-1.5 text-white">
-                    <MapPin className="w-4 h-4 text-emerald-400" />
-                    <span>Habitaciones</span>
-                  </h3>
-                  <div className="space-y-1.5">
-                    {mainRooms.map((sc) => {
-                      const isCurrent = currentScene?.id === sc.id || currentScene?.parent_scene_id === sc.id;
-                      return (
-                        <div
-                          key={sc.id}
-                          className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 ${
-                            isCurrent
-                              ? 'bg-white/15 text-white border border-white/25'
-                              : 'bg-black/25 text-slate-400 border border-white/5'
-                          }`}
-                        >
-                          <span className="truncate">{sc.title}</span>
-                          {sc.lighting_mode === 'dark_flashlight' && <span>🔦</span>}
-                          {sc.lighting_mode === 'uv_light' && <span>🟣</span>}
-                        </div>
-                      );
-                    })}
+              {mainRooms.length > 1 && (() => {
+                const solvedSet = new Set(run?.solved_hotspot_ids || []);
+                const invIds = new Set((run?.inventory || []).map((i) => i.id));
+                const isRoomUnlocked = (sc: EscapeScene): boolean => {
+                  if (sc.is_start) return true;
+                  if (currentScene?.id === sc.id || currentScene?.parent_scene_id === sc.id) return true;
+                  const portalsToRoom = hotspots.filter(
+                    (h) => h.action_type === 'portal' && h.target_scene_id === sc.id
+                  );
+                  if (portalsToRoom.length === 0) return false;
+                  return portalsToRoom.some((p) => {
+                    if (solvedSet.has(p.id)) return true;
+                    const reqsOk = (p.required_hotspot_ids || []).every((id) => solvedSet.has(id));
+                    const itemOk = !p.required_item_id || invIds.has(p.required_item_id);
+                    return reqsOk && itemOk;
+                  });
+                };
+
+                return (
+                  <div className={`rounded-2xl border p-4 space-y-2.5 ${skinMeta.panelBg} ${skinMeta.panelBorder}`}>
+                    <h3 className="text-xs font-black uppercase tracking-wider flex items-center gap-1.5 text-white">
+                      <MapPin className="w-4 h-4 text-emerald-400" />
+                      <span>Habitaciones</span>
+                    </h3>
+                    <div className="space-y-1.5">
+                      {mainRooms.map((sc) => {
+                        const isCurrent = currentScene?.id === sc.id || currentScene?.parent_scene_id === sc.id;
+                        const unlocked = isRoomUnlocked(sc);
+                        return (
+                          <button
+                            key={sc.id}
+                            type="button"
+                            onClick={() => {
+                              if (!run) return;
+                              if (currentScene?.id === sc.id) return;
+                              if (!unlocked) {
+                                escapeSound.playError();
+                                const portal = hotspots.find(
+                                  (h) => h.action_type === 'portal' && h.target_scene_id === sc.id
+                                );
+                                showToast(
+                                  portal?.public_config?.locked_message ||
+                                    `🔒 La habitación «${sc.title}» está cerrada. Resuelve los enigmas anteriores para abrirla.`
+                                );
+                                return;
+                              }
+                              escapeSound.playClick();
+                              setRun({ ...run, current_scene_id: sc.id });
+                            }}
+                            className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 transition cursor-pointer ${
+                              isCurrent
+                                ? 'bg-white/15 text-white border border-white/25'
+                                : unlocked
+                                ? 'bg-black/30 hover:bg-white/10 text-slate-200 border border-white/10'
+                                : 'bg-black/25 hover:bg-rose-500/10 text-slate-400 border border-white/5'
+                            }`}
+                          >
+                            <span className="truncate flex items-center gap-1.5">
+                              {!unlocked && <span className="text-[11px]">🔒</span>}
+                              <span className="truncate">{sc.title}</span>
+                            </span>
+                            <span className="flex items-center gap-1 shrink-0">
+                              {sc.lighting_mode === 'dark_flashlight' && <span>🔦</span>}
+                              {sc.lighting_mode === 'uv_light' && <span>🟣</span>}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
             </aside>
           </div>
         )}
