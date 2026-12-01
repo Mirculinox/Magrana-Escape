@@ -1,0 +1,490 @@
+import React, { useMemo, useState } from 'react';
+import { Check, Copy, Sparkles, Upload, X } from 'lucide-react';
+import { supabase } from '../utils/supabase';
+import { THEME_SKINS } from '../utils/skins';
+import type { ThemeSkin } from '../types/escape';
+
+interface AiEscapeModalProps {
+  teacherId: string;
+  authorName: string;
+  onClose: () => void;
+  onCreated: (roomId: string) => void;
+}
+
+export default function AiEscapeModal({
+  teacherId,
+  authorName,
+  onClose,
+  onCreated,
+}: AiEscapeModalProps) {
+  const [step, setStep] = useState<'prompt' | 'import'>('prompt');
+  const [themeIdea, setThemeIdea] = useState('');
+  const [subject, setSubject] = useState('');
+  const [notes, setNotes] = useState('');
+  const [skin, setSkin] = useState<ThemeSkin>('cyber');
+  const [sceneCount, setSceneCount] = useState(3);
+  const [timeLimit, setTimeLimit] = useState(45);
+  const [includeDarkRoom, setIncludeDarkRoom] = useState(true);
+  const [includeMinigames, setIncludeMinigames] = useState(true);
+  const [isCollaborative, setIsCollaborative] = useState(false);
+
+  const [copied, setCopied] = useState(false);
+  const [jsonInput, setJsonInput] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+
+  const generatedPrompt = useMemo(() => {
+    return `Actúa como un diseñador experto de Escape Rooms educativos y pedagogía gamificada.
+Crea un Escape Room completo y 100% resoluble en formato JSON estricto (SIN texto fuera del bloque JSON) siguiendo estas indicaciones:
+
+DATOS DEL DOCENTE:
+- Temática / Historia: ${themeIdea.trim() || 'Aventura educativa de misterio'}
+- Asignatura / Módulo: ${subject.trim() || 'General'}
+- Piel visual: ${skin}
+- Habitaciones principales: ${sceneCount} (puedes añadir 1 o 2 sub-vistas/zooms con parent_scene_id)
+- Duración objetivo: ${timeLimit} minutos
+- Incluir al menos 1 habitación a oscuras con linterna (lighting_mode: "dark_flashlight" + dark_overlays): ${includeDarkRoom ? 'SÍ' : 'NO'}
+- Incluir 1 o 2 minijuegos arcade de desconexión (challenge_type: "minigame", minigame_kind en ["dino_jump","wire_connect","simon_says","lockpick","memory_flash","virus_dodge"]): ${includeMinigames ? 'SÍ' : 'NO'}
+- Modo colaborativo por roles (collab_mode: "roles" con 2-3 roles y fragmentos): ${isCollaborative ? 'SÍ' : 'NO'}
+
+CONTENIDOS / APUNTES DEL TEMARIO A INTEGRAR EN LOS ENIGMAS:
+"""
+${notes.trim() || '(Crea retos educativos coherentes con la asignatura indicada)'}
+"""
+
+REGLAS DE ORO:
+1. Cada reto de temario debe OBLIGAR A PENSAR: combina preguntas tipo test, candados de palabra (sin tildes), candados numéricos, secuencias direccionales (["U","R","D","L"]), ordenar pasos y objetos de inventario.
+2. Verifica que NO haya bloqueos imposibles (soft-locks): todo objeto requerido debe poderse conseguir ANTES de necesitarlo, y toda escena debe tener portal de ida y vuelta.
+3. Incluye SIEMPRE un "image_prompt" en inglés o español para cada escena (composición frontal 16:9, sin texto legible, situando claramente los objetos interactivos a izquierda/centro/derecha).
+4. Incluye 1-2 pistas progresivas en "hints" para cada reto.
+
+DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
+{
+  "title": "Título atractivo",
+  "subject": "${subject.trim() || 'Asignatura'}",
+  "description": "Resumen breve",
+  "theme_skin": "${skin}",
+  "intro_story": "Historia inicial inmersiva",
+  "victory_story": "Mensaje épico al escapar",
+  "timeout_story": "Mensaje si se acaba el tiempo",
+  "time_limit_minutes": ${timeLimit},
+  "collab_mode": "${isCollaborative ? 'roles' : 'none'}",
+  "collab_config": { "roles": [], "gate_threshold_pct": 100, "reveal_fragments_globally": false },
+  "scenes": [
+    {
+      "temp_id": "s1",
+      "parent_temp_id": null,
+      "role_key": null,
+      "title": "Habitación 1 · ...",
+      "narrative_text": "Descripción breve al entrar",
+      "image_prompt": "Frontal 16:9 scene of ... with [object A] on the left, [object B] in center, [door] on right, dramatic lighting, no text",
+      "lighting_mode": "normal",
+      "lighting_config": { "radius_px": 125, "required_item_id": null, "lights_on_trigger_temp_id": null, "dark_overlays": [] },
+      "is_start": true
+    }
+  ],
+  "hotspots": [
+    {
+      "temp_id": "h1",
+      "scene_temp_id": "s1",
+      "title": "Nombre del objeto",
+      "x": 15, "y": 55, "w": 18, "h": 22,
+      "sticker_icon": "🔦",
+      "action_type": "pickup|clue|challenge|portal|collab_gate|exit",
+      "challenge_type": null,
+      "target_scene_temp_id": null,
+      "required_item_id": null,
+      "required_hotspot_temp_ids": [],
+      "public_config": {},
+      "solution_config": {},
+      "hints": [{ "level": 1, "text": "Pista sutil..." }],
+      "reward_payload": { "message": "...", "clue_text": "...", "grant_item": { "id": "item_1", "name": "...", "icon": "🔑", "description": "..." } }
+    }
+  ]
+}`;
+  }, [themeIdea, subject, notes, skin, sceneCount, timeLimit, includeDarkRoom, includeMinigames, isCollaborative]);
+
+  const handleCopyPrompt = async () => {
+    await navigator.clipboard.writeText(generatedPrompt);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleImportJson = async () => {
+    setImportError(null);
+    setImporting(true);
+    try {
+      // Limpiar bloques markdown ```json ... ```
+      const cleaned = jsonInput
+        .trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+
+      const parsed = JSON.parse(cleaned);
+      if (!parsed?.title || !Array.isArray(parsed?.scenes) || parsed.scenes.length === 0) {
+        throw new Error('El JSON debe incluir "title" y al menos una escena en "scenes".');
+      }
+
+      // 1. Crear Escape Room
+      const { data: roomRow, error: roomErr } = await supabase
+        .from('escape_rooms')
+        .insert({
+          teacher_id: teacherId,
+          title: String(parsed.title).trim(),
+          subject: String(parsed.subject || subject || '').trim(),
+          description: String(parsed.description || '').trim(),
+          theme_skin: THEME_SKINS[parsed.theme_skin as ThemeSkin] ? parsed.theme_skin : skin,
+          intro_story: String(parsed.intro_story || '').trim(),
+          victory_story: String(parsed.victory_story || '¡Habéis escapado!').trim(),
+          timeout_story: String(parsed.timeout_story || 'El tiempo se agotó.').trim(),
+          time_limit_minutes: Math.max(0, Number(parsed.time_limit_minutes) || timeLimit),
+          collab_mode: parsed.collab_mode === 'roles' || parsed.collab_mode === 'class_gates' ? parsed.collab_mode : 'none',
+          collab_config: parsed.collab_config || { roles: [], gate_threshold_pct: 100, reveal_fragments_globally: false },
+          author_name: authorName,
+        })
+        .select()
+        .single();
+
+      if (roomErr || !roomRow) throw new Error(roomErr?.message || 'Error al crear el Escape Room');
+
+      // 2. Generar UUIDs para escenas y hotspots para resolver referencias cruzadas
+      const sceneUuidByTemp = new Map<string, string>();
+      for (const sc of parsed.scenes) {
+        sceneUuidByTemp.set(String(sc.temp_id || sc.id || Math.random()), crypto.randomUUID());
+      }
+      const hsUuidByTemp = new Map<string, string>();
+      const rawHotspots = Array.isArray(parsed.hotspots) ? parsed.hotspots : [];
+      for (const hs of rawHotspots) {
+        hsUuidByTemp.set(String(hs.temp_id || hs.id || Math.random()), crypto.randomUUID());
+      }
+
+      // 3. Insertar escenas (primero principales, luego sub-vistas para respetar FK parent_scene_id)
+      const sceneRows = parsed.scenes.map((sc: any, idx: number) => {
+        const tempId = String(sc.temp_id || sc.id);
+        const realId = sceneUuidByTemp.get(tempId)!;
+        const parentRealId = sc.parent_temp_id ? sceneUuidByTemp.get(String(sc.parent_temp_id)) || null : null;
+        const lCfg = sc.lighting_config || {};
+        const lightsOnId = lCfg.lights_on_trigger_temp_id
+          ? hsUuidByTemp.get(String(lCfg.lights_on_trigger_temp_id)) || null
+          : null;
+
+        return {
+          id: realId,
+          room_id: roomRow.id,
+          parent_scene_id: parentRealId,
+          role_key: sc.role_key || null,
+          title: String(sc.title || `Escena ${idx + 1}`),
+          narrative_text: String(sc.narrative_text || ''),
+          image_prompt: sc.image_prompt ? String(sc.image_prompt) : null,
+          lighting_mode:
+            sc.lighting_mode === 'dark_flashlight' || sc.lighting_mode === 'uv_light'
+              ? sc.lighting_mode
+              : 'normal',
+          lighting_config: {
+            radius_px: Number(lCfg.radius_px) || 120,
+            required_item_id: lCfg.required_item_id || null,
+            lights_on_trigger_hotspot_id: lightsOnId,
+            dark_overlays: Array.isArray(lCfg.dark_overlays) ? lCfg.dark_overlays : [],
+          },
+          is_start: Boolean(sc.is_start) || idx === 0,
+          order_index: idx,
+        };
+      });
+
+      // Insertar padres primero y luego hijos
+      const parentScenes = sceneRows.filter((s: any) => !s.parent_scene_id);
+      const childScenes = sceneRows.filter((s: any) => Boolean(s.parent_scene_id));
+      if (parentScenes.length > 0) {
+        const { error: scErr } = await supabase.from('escape_scenes').insert(parentScenes);
+        if (scErr) throw new Error(scErr.message);
+      }
+      if (childScenes.length > 0) {
+        const { error: chErr } = await supabase.from('escape_scenes').insert(childScenes);
+        if (chErr) throw new Error(chErr.message);
+      }
+
+      // 4. Insertar hotspots públicos + tabla secreta separada
+      const fallbackSceneId = sceneRows[0]?.id;
+      const hotspotRows: any[] = [];
+      const secretRows: any[] = [];
+
+      rawHotspots.forEach((hs: any, idx: number) => {
+        const tempId = String(hs.temp_id || hs.id);
+        const realId = hsUuidByTemp.get(tempId)!;
+        const sceneId = sceneUuidByTemp.get(String(hs.scene_temp_id || hs.scene_id)) || fallbackSceneId;
+        const targetSceneId = hs.target_scene_temp_id
+          ? sceneUuidByTemp.get(String(hs.target_scene_temp_id)) || null
+          : null;
+        const reqIds = Array.isArray(hs.required_hotspot_temp_ids)
+          ? hs.required_hotspot_temp_ids
+              .map((tid: string) => hsUuidByTemp.get(String(tid)))
+              .filter(Boolean)
+          : [];
+        const hintsArr = Array.isArray(hs.hints) ? hs.hints : [];
+
+        hotspotRows.push({
+          id: realId,
+          room_id: roomRow.id,
+          scene_id: sceneId,
+          title: String(hs.title || `Elemento ${idx + 1}`),
+          x: Math.max(2, Math.min(88, Number(hs.x) || 20 + ((idx * 17) % 60))),
+          y: Math.max(2, Math.min(84, Number(hs.y) || 25 + ((idx * 19) % 50))),
+          w: Math.max(8, Math.min(40, Number(hs.w) || 18)),
+          h: Math.max(8, Math.min(40, Number(hs.h) || 20)),
+          sticker_icon: hs.sticker_icon || null,
+          action_type: ['clue', 'pickup', 'challenge', 'portal', 'collab_gate', 'exit'].includes(hs.action_type)
+            ? hs.action_type
+            : 'clue',
+          challenge_type: ['numeric', 'word', 'quiz', 'item', 'sequence', 'order_match', 'minigame'].includes(
+            hs.challenge_type
+          )
+            ? hs.challenge_type
+            : null,
+          target_scene_id: targetSceneId,
+          required_item_id: hs.required_item_id || null,
+          consume_required_item: Boolean(hs.consume_required_item),
+          required_hotspot_ids: reqIds,
+          collab_gate_key: hs.collab_gate_key || null,
+          public_config: hs.public_config || {},
+          hint_count: hintsArr.length,
+          order_index: idx,
+        });
+
+        secretRows.push({
+          hotspot_id: realId,
+          room_id: roomRow.id,
+          teacher_id: teacherId,
+          solution_config: hs.solution_config || {},
+          hints: hintsArr,
+          reward_payload: hs.reward_payload || {},
+        });
+      });
+
+      if (hotspotRows.length > 0) {
+        const { error: hsErr } = await supabase.from('escape_hotspots').insert(hotspotRows);
+        if (hsErr) throw new Error(hsErr.message);
+      }
+      if (secretRows.length > 0) {
+        const { error: secErr } = await supabase.from('escape_hotspot_secrets').insert(secretRows);
+        if (secErr) throw new Error(secErr.message);
+      }
+
+      onCreated(roomRow.id);
+    } catch (err: any) {
+      setImportError(err?.message || 'Error al importar el JSON');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  return (
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="max-w-3xl w-full max-h-[90vh] overflow-y-auto rounded-3xl bg-slate-900 border border-amber-500/35 p-6 space-y-5 shadow-2xl animate-fade-in"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <Sparkles className="w-5 h-5 text-amber-400" />
+            <div>
+              <h2 className="text-lg font-black text-white">Asistente IA · Crear Escape Room</h2>
+              <p className="text-xs text-slate-400">
+                Pega tus apuntes y tu historia → copia el prompt → pega el JSON generado y tendrás el Escape Room listo.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setStep('prompt')}
+            className={`px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${
+              step === 'prompt' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300'
+            }`}
+          >
+            1. Configurar y copiar Prompt
+          </button>
+          <button
+            type="button"
+            onClick={() => setStep('import')}
+            className={`px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${
+              step === 'import' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'
+            }`}
+          >
+            2. Pegar JSON e Importar
+          </button>
+        </div>
+
+        {step === 'prompt' ? (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="space-y-1 text-xs font-bold text-slate-300">
+                <span>Temática / Historia deseada</span>
+                <input
+                  type="text"
+                  value={themeIdea}
+                  onChange={(e) => setThemeIdea(e.target.value)}
+                  placeholder="Ej. Un virus ha bloqueado el hospital y tenéis 45 min..."
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-xs text-white"
+                />
+              </label>
+              <label className="space-y-1 text-xs font-bold text-slate-300">
+                <span>Asignatura / Módulo</span>
+                <input
+                  type="text"
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  placeholder="Ej. Redes Locales · 1.º SMR"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-xs text-white"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <label className="space-y-1 text-xs font-bold text-slate-300">
+                <span>Piel visual</span>
+                <select
+                  value={skin}
+                  onChange={(e) => setSkin(e.target.value as ThemeSkin)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-xs text-white"
+                >
+                  {Object.values(THEME_SKINS).map((sk) => (
+                    <option key={sk.id} value={sk.id}>
+                      {sk.icon} {sk.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1 text-xs font-bold text-slate-300">
+                <span>Habitaciones principales</span>
+                <input
+                  type="number"
+                  min={2}
+                  max={6}
+                  value={sceneCount}
+                  onChange={(e) => setSceneCount(Math.max(2, Math.min(6, Number(e.target.value) || 3)))}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-xs text-white font-bold"
+                />
+              </label>
+              <label className="space-y-1 text-xs font-bold text-slate-300">
+                <span>Duración (minutos)</span>
+                <input
+                  type="number"
+                  min={15}
+                  max={120}
+                  value={timeLimit}
+                  onChange={(e) => setTimeLimit(Math.max(15, Number(e.target.value) || 45))}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-xs text-white font-bold"
+                />
+              </label>
+            </div>
+
+            <div className="flex flex-wrap gap-4 text-xs font-bold text-slate-200">
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeDarkRoom}
+                  onChange={(e) => setIncludeDarkRoom(e.target.checked)}
+                  className="w-4 h-4 accent-amber-500"
+                />
+                <span>🔦 Incluir sala a oscuras con linterna</span>
+              </label>
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeMinigames}
+                  onChange={(e) => setIncludeMinigames(e.target.checked)}
+                  className="w-4 h-4 accent-amber-500"
+                />
+                <span>🕹️ Incluir minijuegos arcade (dinosaurio, cables…)</span>
+              </label>
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isCollaborative}
+                  onChange={(e) => setIsCollaborative(e.target.checked)}
+                  className="w-4 h-4 accent-amber-500"
+                />
+                <span>🤝 Modo colaborativo por equipos/ramas</span>
+              </label>
+            </div>
+
+            <label className="block space-y-1 text-xs font-bold text-slate-300">
+              <span>Apuntes / Contenidos del temario</span>
+              <textarea
+                rows={4}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Pega aquí el resumen del tema, conceptos clave, fórmulas o procesos que deben repasar..."
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-white/15 text-xs text-white"
+              />
+            </label>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+              <button
+                type="button"
+                onClick={handleCopyPrompt}
+                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center gap-2 cursor-pointer"
+              >
+                {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                <span>{copied ? '¡Prompt copiado! Pégalo en Gemini o ChatGPT' : 'Copiar Prompt para IA'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setStep('import')}
+                className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs cursor-pointer"
+              >
+                Ya tengo el JSON → Importar
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <textarea
+              rows={11}
+              value={jsonInput}
+              onChange={(e) => setJsonInput(e.target.value)}
+              placeholder='Pega aquí el JSON devuelto por la IA ({ "title": ..., "scenes": [...], "hotspots": [...] })'
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-white/15 font-mono text-xs text-emerald-200"
+            />
+            {importError && (
+              <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-400/40 text-rose-200 text-xs font-bold">
+                ⚠️ {importError}
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setStep('prompt')}
+                className="px-4 py-2 rounded-xl bg-white/10 text-white text-xs font-bold cursor-pointer"
+              >
+                ← Volver al prompt
+              </button>
+              <button
+                type="button"
+                disabled={importing || !jsonInput.trim()}
+                onClick={handleImportJson}
+                className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-xs inline-flex items-center gap-2 cursor-pointer"
+              >
+                <Upload className="w-4 h-4" />
+                <span>{importing ? 'Importando...' : 'Importar Escape Room'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

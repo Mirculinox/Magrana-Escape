@@ -34,13 +34,12 @@ export default function HomePage() {
           </div>
 
           <div className="flex items-center gap-2">
-            {user ? (
-              <span className="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-xs font-bold">
-                ✓ {user.name}
-              </span>
-            ) : (
-              <span className="text-xs text-slate-400 font-semibold">Acceso alumnos y docentes</span>
-            )}
+            <Link
+              to="/teacher"
+              className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black transition"
+            >
+              {user ? `Panel Docente (${user.name})` : 'Acceso Docentes'}
+            </Link>
           </div>
         </div>
       </header>

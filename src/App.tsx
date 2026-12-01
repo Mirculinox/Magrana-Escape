@@ -3,6 +3,8 @@ import { AuthProvider } from './context/AuthContext';
 import HomePage from './pages/HomePage';
 import EscapePlayer from './pages/EscapePlayer';
 import MinigamesPlayground from './pages/MinigamesPlayground';
+import TeacherDashboard from './pages/TeacherDashboard';
+import RoomEditor from './pages/RoomEditor';
 
 export default function App() {
   return (
@@ -10,6 +12,9 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<HomePage />} />
+          <Route path="/teacher" element={<TeacherDashboard />} />
+          <Route path="/editor/:roomId" element={<RoomEditor />} />
+          <Route path="/preview/:roomId" element={<EscapePlayer isDemo={true} />} />
           <Route path="/demo" element={<EscapePlayer isDemo={true} />} />
           <Route path="/minigames" element={<MinigamesPlayground />} />
           <Route path="/play/:pin" element={<EscapePlayer isDemo={false} />} />

@@ -1,0 +1,1136 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Check,
+  CheckCircle2,
+  Copy,
+  Flashlight,
+  Gamepad2,
+  Image as ImageIcon,
+  Plus,
+  Save,
+  Settings,
+  ShieldCheck,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { supabase } from '../utils/supabase';
+import { useAuth } from '../context/AuthContext';
+import { THEME_SKINS, getSkin } from '../utils/skins';
+import { uploadSceneImage } from '../utils/imageUpload';
+import { validateEscapeGraph, type SecretLite } from '../utils/graphValidator';
+import { MINIGAME_CATALOG } from '../components/minigames/types';
+import type {
+  ChallengeType,
+  CollabMode,
+  DarkOverlay,
+  EscapeHotspot,
+  EscapeRoom,
+  EscapeScene,
+  ExplorationMode,
+  GradingMode,
+  HotspotActionType,
+  LightingMode,
+  MinigameKind,
+  ThemeSkin,
+} from '../types/escape';
+
+interface FullSecret extends SecretLite {
+  hints: Array<{ level: number; text: string }>;
+}
+
+export default function RoomEditor() {
+  const { roomId } = useParams<{ roomId: string }>();
+  const { user } = useAuth();
+
+  const [loading, setLoading] = useState(true);
+  const [room, setRoom] = useState<EscapeRoom | null>(null);
+  const [scenes, setScenes] = useState<EscapeScene[]>([]);
+  const [hotspots, setHotspots] = useState<EscapeHotspot[]>([]);
+  const [secrets, setSecrets] = useState<Record<string, FullSecret>>({});
+
+  const [tab, setTab] = useState<'scenes' | 'settings' | 'validator'>('scenes');
+  const [selectedSceneId, setSelectedSceneId] = useState<string | null>(null);
+  const [selectedHotspotId, setSelectedHotspotId] = useState<string | null>(null);
+  const [placingMode, setPlacingMode] = useState(false);
+  const [uploadingImg, setUploadingImg] = useState(false);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 2500);
+  };
+
+  const loadRoom = useCallback(async () => {
+    if (!roomId) return;
+    setLoading(true);
+    try {
+      const [{ data: rm }, { data: scs }, { data: hss }, { data: secs }] = await Promise.all([
+        supabase.from('escape_rooms').select('*').eq('id', roomId).single(),
+        supabase.from('escape_scenes').select('*').eq('room_id', roomId).order('order_index', { ascending: true }),
+        supabase.from('escape_hotspots').select('*').eq('room_id', roomId).order('order_index', { ascending: true }),
+        supabase.from('escape_hotspot_secrets').select('*').eq('room_id', roomId),
+      ]);
+      setRoom(rm as EscapeRoom);
+      const scList = (scs || []) as EscapeScene[];
+      setScenes(scList);
+      setHotspots((hss || []) as EscapeHotspot[]);
+      const secMap: Record<string, FullSecret> = {};
+      (secs || []).forEach((s: any) => {
+        secMap[s.hotspot_id] = {
+          hotspot_id: s.hotspot_id,
+          solution_config: s.solution_config || {},
+          hints: Array.isArray(s.hints) ? s.hints : [],
+          reward_payload: s.reward_payload || {},
+        };
+      });
+      setSecrets(secMap);
+      setSelectedSceneId((prev) => (prev && scList.some((s) => s.id === prev) ? prev : scList[0]?.id || null));
+    } finally {
+      setLoading(false);
+    }
+  }, [roomId]);
+
+  useEffect(() => {
+    loadRoom();
+  }, [loadRoom]);
+
+  const activeScene = useMemo(
+    () => scenes.find((s) => s.id === selectedSceneId) || scenes[0] || null,
+    [scenes, selectedSceneId]
+  );
+
+  const sceneHotspots = useMemo(
+    () => (activeScene ? hotspots.filter((h) => h.scene_id === activeScene.id) : []),
+    [hotspots, activeScene]
+  );
+
+  const activeHotspot = useMemo(
+    () => hotspots.find((h) => h.id === selectedHotspotId) || null,
+    [hotspots, selectedHotspotId]
+  );
+
+  const validation = useMemo(
+    () => validateEscapeGraph(scenes, hotspots, secrets),
+    [scenes, hotspots, secrets]
+  );
+
+  // --- ROOM SETTINGS ---
+  const saveRoomSettings = async (patch: Partial<EscapeRoom>) => {
+    if (!room) return;
+    const next = { ...room, ...patch };
+    setRoom(next);
+    await supabase.from('escape_rooms').update(patch).eq('id', room.id);
+    showToast('Ajustes guardados');
+  };
+
+  // --- SCENES ---
+  const addScene = async (parentSceneId: string | null) => {
+    if (!room) return;
+    const title = parentSceneId
+      ? `Sub-vista ${scenes.length + 1}`
+      : `Habitación ${scenes.filter((s) => !s.parent_scene_id).length + 1}`;
+    const { data, error } = await supabase
+      .from('escape_scenes')
+      .insert({
+        room_id: room.id,
+        parent_scene_id: parentSceneId,
+        title,
+        is_start: scenes.length === 0,
+        order_index: scenes.length,
+      })
+      .select()
+      .single();
+    if (error || !data) return alert(error?.message || 'Error al crear escena');
+    const created = data as EscapeScene;
+    setScenes((prev) => [...prev, created]);
+    setSelectedSceneId(created.id);
+    showToast(parentSceneId ? 'Sub-vista creada' : 'Habitación creada');
+  };
+
+  const updateScene = async (sceneId: string, patch: Partial<EscapeScene>) => {
+    setScenes((prev) => prev.map((s) => (s.id === sceneId ? { ...s, ...patch } : s)));
+    await supabase.from('escape_scenes').update(patch).eq('id', sceneId);
+  };
+
+  const deleteScene = async (sceneId: string) => {
+    if (!window.confirm('¿Eliminar esta escena y sus hotspots?')) return;
+    await supabase.from('escape_scenes').delete().eq('id', sceneId);
+    const remaining = scenes.filter((s) => s.id !== sceneId && s.parent_scene_id !== sceneId);
+    setScenes(remaining);
+    setHotspots((prev) => prev.filter((h) => h.scene_id !== sceneId));
+    setSelectedSceneId(remaining[0]?.id || null);
+    setSelectedHotspotId(null);
+  };
+
+  const handleSceneImageUpload = async (file: File) => {
+    if (!user?.id || !room || !activeScene) return;
+    setUploadingImg(true);
+    try {
+      const url = await uploadSceneImage(file, user.id, room.id, activeScene.id);
+      await updateScene(activeScene.id, { image_url: url });
+      showToast('Imagen comprimida a WebP y guardada');
+    } catch (err: any) {
+      alert(err?.message || 'Error al subir imagen');
+    } finally {
+      setUploadingImg(false);
+    }
+  };
+
+  const addDarkOverlay = async () => {
+    if (!activeScene) return;
+    const prev = activeScene.lighting_config?.dark_overlays || [];
+    const nextOv: DarkOverlay = {
+      id: `ov_${Date.now()}`,
+      x: 50,
+      y: 30,
+      text: 'CÓDIGO: 1234',
+      rotation: -4,
+      color: '#fde047',
+      fontSize: 18,
+    };
+    await updateScene(activeScene.id, {
+      lighting_config: {
+        ...(activeScene.lighting_config || {}),
+        dark_overlays: [...prev, nextOv],
+      },
+    });
+  };
+
+  // --- HOTSPOTS ---
+  const addHotspotAt = async (xPct = 35, yPct = 40) => {
+    if (!room || !activeScene || !user?.id) return;
+    const { data: hs, error } = await supabase
+      .from('escape_hotspots')
+      .insert({
+        room_id: room.id,
+        scene_id: activeScene.id,
+        title: `Objeto ${sceneHotspots.length + 1}`,
+        x: Math.round(xPct * 10) / 10,
+        y: Math.round(yPct * 10) / 10,
+        w: 18,
+        h: 20,
+        sticker_icon: '🔍',
+        action_type: 'clue',
+        order_index: sceneHotspots.length,
+      })
+      .select()
+      .single();
+    if (error || !hs) return alert(error?.message || 'Error al crear hotspot');
+
+    const emptySecret: FullSecret = {
+      hotspot_id: hs.id,
+      solution_config: {},
+      hints: [],
+      reward_payload: { message: 'Has encontrado una pista.' },
+    };
+    await supabase.from('escape_hotspot_secrets').insert({
+      hotspot_id: hs.id,
+      room_id: room.id,
+      teacher_id: user.id,
+      solution_config: emptySecret.solution_config,
+      hints: emptySecret.hints,
+      reward_payload: emptySecret.reward_payload,
+    });
+
+    setHotspots((prev) => [...prev, hs as EscapeHotspot]);
+    setSecrets((prev) => ({ ...prev, [hs.id]: emptySecret }));
+    setSelectedHotspotId(hs.id);
+    setPlacingMode(false);
+    showToast('Hotspot añadido');
+  };
+
+  const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const xPct = Math.max(0, Math.min(84, ((e.clientX - rect.left) / rect.width) * 100 - 8));
+    const yPct = Math.max(0, Math.min(82, ((e.clientY - rect.top) / rect.height) * 100 - 9));
+
+    if (placingMode) {
+      addHotspotAt(xPct, yPct);
+    } else if (activeHotspot && activeHotspot.scene_id === activeScene?.id) {
+      updateHotspot(activeHotspot.id, {
+        x: Math.round(xPct * 10) / 10,
+        y: Math.round(yPct * 10) / 10,
+      });
+    }
+  };
+
+  const updateHotspot = async (hsId: string, patch: Partial<EscapeHotspot>) => {
+    setHotspots((prev) => prev.map((h) => (h.id === hsId ? { ...h, ...patch } : h)));
+    await supabase.from('escape_hotspots').update(patch).eq('id', hsId);
+  };
+
+  const updateSecret = async (hsId: string, patch: Partial<FullSecret>) => {
+    if (!room || !user?.id) return;
+    const current = secrets[hsId] || { hotspot_id: hsId, solution_config: {}, hints: [], reward_payload: {} };
+    const next = { ...current, ...patch };
+    setSecrets((prev) => ({ ...prev, [hsId]: next }));
+    await supabase.from('escape_hotspot_secrets').upsert({
+      hotspot_id: hsId,
+      room_id: room.id,
+      teacher_id: user.id,
+      solution_config: next.solution_config || {},
+      hints: next.hints || [],
+      reward_payload: next.reward_payload || {},
+      updated_at: new Date().toISOString(),
+    });
+    if (patch.hints) {
+      await updateHotspot(hsId, { hint_count: patch.hints.length });
+    }
+  };
+
+  const deleteHotspot = async (hsId: string) => {
+    await supabase.from('escape_hotspots').delete().eq('id', hsId);
+    setHotspots((prev) => prev.filter((h) => h.id !== hsId));
+    setSelectedHotspotId(null);
+    showToast('Hotspot eliminado');
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 text-sm">
+        Cargando editor de Escape Room...
+      </div>
+    );
+  }
+
+  if (!room) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 text-slate-300">
+        Escape Room no encontrado.
+      </div>
+    );
+  }
+
+  const skinMeta = getSkin(room.theme_skin);
+  const activeSecret = activeHotspot ? secrets[activeHotspot.id] : null;
+  const errCount = validation.issues.filter((i) => i.level === 'error').length;
+  const warnCount = validation.issues.filter((i) => i.level === 'warning').length;
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 pb-14">
+      {/* Cabecera */}
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-slate-900/95 backdrop-blur-md">
+        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link to="/teacher" className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white">
+              <ArrowLeft className="w-4 h-4" />
+            </Link>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span>{skinMeta.icon}</span>
+                <h1 className="text-sm sm:text-base font-black text-white truncate">{room.title}</h1>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                {scenes.length} escenas · {hotspots.length} hotspots · {room.grading_mode === 'graded' ? 'Evaluado' : 'Lúdico'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setTab('validator')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 border cursor-pointer ${
+                errCount > 0
+                  ? 'bg-rose-500/15 border-rose-400/40 text-rose-300'
+                  : warnCount > 0
+                  ? 'bg-amber-500/15 border-amber-400/40 text-amber-300'
+                  : 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+              }`}
+            >
+              {errCount > 0 ? <AlertTriangle className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+              <span>
+                {errCount > 0 ? `${errCount} errores` : warnCount > 0 ? `Válido (${warnCount} avisos)` : 'Grafo válido ✓'}
+              </span>
+            </button>
+
+            <div className="inline-flex rounded-xl bg-slate-800 p-0.5 text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => setTab('scenes')}
+                className={`px-3 py-1.5 rounded-lg cursor-pointer ${tab === 'scenes' ? 'bg-amber-500 text-slate-950' : 'text-slate-300'}`}
+              >
+                🗺️ Escenas
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('settings')}
+                className={`px-3 py-1.5 rounded-lg cursor-pointer ${tab === 'settings' ? 'bg-amber-500 text-slate-950' : 'text-slate-300'}`}
+              >
+                ⚙️ Ajustes
+              </button>
+            </div>
+
+            <Link
+              to={`/preview/${room.id}`}
+              className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black inline-flex items-center gap-1.5"
+            >
+              <Gamepad2 className="w-3.5 h-3.5" />
+              <span>Probar</span>
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto px-4 pt-5">
+        {tab === 'scenes' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Columna 1: Lista de habitaciones y sub-vistas */}
+            <aside className="lg:col-span-3 rounded-2xl bg-slate-900 border border-white/10 p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-black uppercase tracking-wider text-slate-300">Escenas</h2>
+                <button
+                  type="button"
+                  onClick={() => addScene(null)}
+                  className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                  Habitación
+                </button>
+              </div>
+
+              <div className="space-y-1.5">
+                {scenes
+                  .filter((s) => !s.parent_scene_id)
+                  .map((mainSc) => {
+                    const subs = scenes.filter((s) => s.parent_scene_id === mainSc.id);
+                    return (
+                      <div key={mainSc.id} className="space-y-1">
+                        <div
+                          onClick={() => {
+                            setSelectedSceneId(mainSc.id);
+                            setSelectedHotspotId(null);
+                          }}
+                          className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 cursor-pointer ${
+                            activeScene?.id === mainSc.id
+                              ? 'bg-amber-500/20 border-amber-400 text-white'
+                              : 'bg-slate-950/70 border-white/10 text-slate-300 hover:border-white/25'
+                          }`}
+                        >
+                          <span className="truncate">
+                            {mainSc.lighting_mode === 'dark_flashlight' ? '🔦 ' : mainSc.lighting_mode === 'uv_light' ? '🟣 ' : ''}
+                            {mainSc.title}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              addScene(mainSc.id);
+                            }}
+                            title="Añadir sub-vista / zoom dentro de esta habitación"
+                            className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[10px] shrink-0 cursor-pointer"
+                          >
+                            + Zoom
+                          </button>
+                        </div>
+
+                        {subs.map((sub) => (
+                          <div
+                            key={sub.id}
+                            onClick={() => {
+                              setSelectedSceneId(sub.id);
+                              setSelectedHotspotId(null);
+                            }}
+                            className={`ml-4 p-2 rounded-xl border text-[11px] font-semibold flex items-center justify-between gap-1 cursor-pointer ${
+                              activeScene?.id === sub.id
+                                ? 'bg-indigo-500/25 border-indigo-400 text-white'
+                                : 'bg-slate-950/40 border-white/10 text-slate-400 hover:border-white/25'
+                            }`}
+                          >
+                            <span className="truncate">↳ {sub.title}</span>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })}
+              </div>
+            </aside>
+
+            {/* Columna 2: Lienzo visual 16:9 + ajustes rápidos de la escena */}
+            <section className="lg:col-span-5 space-y-4">
+              {activeScene ? (
+                <>
+                  <div className="rounded-2xl bg-slate-900 border border-white/10 p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <input
+                        type="text"
+                        value={activeScene.title}
+                        onChange={(e) => updateScene(activeScene.id, { title: e.target.value })}
+                        className="flex-1 px-3 py-1.5 rounded-xl bg-slate-950 border border-white/15 text-xs font-black text-white"
+                      />
+                      {scenes.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => deleteScene(activeScene.id)}
+                          className="p-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 cursor-pointer"
+                          title="Eliminar escena"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    <textarea
+                      rows={2}
+                      value={activeScene.narrative_text}
+                      onChange={(e) => updateScene(activeScene.id, { narrative_text: e.target.value })}
+                      placeholder="Texto narrativo al entrar en esta escena..."
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-xs text-slate-200"
+                    />
+
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <select
+                        value={activeScene.lighting_mode}
+                        onChange={(e) => updateScene(activeScene.id, { lighting_mode: e.target.value as LightingMode })}
+                        className="px-2.5 py-1.5 rounded-xl bg-slate-950 border border-white/15 text-xs font-bold text-white"
+                      >
+                        <option value="normal">☀️ Luz normal</option>
+                        <option value="dark_flashlight">🔦 A oscuras (Linterna)</option>
+                        <option value="uv_light">🟣 Luz UV (Tinta invisible)</option>
+                      </select>
+
+                      <label className="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{uploadingImg ? 'Subiendo WebP...' : 'Subir imagen'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) handleSceneImageUpload(f);
+                          }}
+                        />
+                      </label>
+
+                      {activeScene.image_prompt && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await navigator.clipboard.writeText(activeScene.image_prompt || '');
+                            setCopiedPrompt(true);
+                            setTimeout(() => setCopiedPrompt(false), 1800);
+                          }}
+                          className="px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          {copiedPrompt ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                          <span>{copiedPrompt ? 'Prompt copiado' : 'Prompt imagen IA'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Lienzo interactivo para colocar hotspots */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-slate-400">
+                        {placingMode
+                          ? '📍 Haz clic en la imagen donde quieras situar el nuevo hotspot'
+                          : activeHotspot
+                          ? `🖱️ Haz clic en la imagen para mover «${activeHotspot.title}»`
+                          : 'Selecciona un hotspot o pulsa "+ Colocar hotspot"'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPlacingMode((p) => !p)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer ${
+                          placingMode
+                            ? 'bg-rose-500 text-white'
+                            : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                        }`}
+                      >
+                        {placingMode ? 'Cancelar' : '+ Colocar hotspot'}
+                      </button>
+                    </div>
+
+                    <div
+                      ref={canvasRef}
+                      onClick={handleCanvasClick}
+                      className={`relative w-full aspect-video rounded-2xl overflow-hidden border-2 bg-gradient-to-br ${skinMeta.sceneFallbackBg} ${
+                        placingMode ? 'border-amber-400 cursor-crosshair' : 'border-white/15 cursor-pointer'
+                      }`}
+                    >
+                      {activeScene.image_url ? (
+                        <img
+                          src={activeScene.image_url}
+                          alt={activeScene.title}
+                          draggable={false}
+                          className="w-full h-full object-cover pointer-events-none"
+                        />
+                      ) : (
+                        <div className="absolute inset-0 flex flex-col items-center justify-center opacity-25 pointer-events-none">
+                          <ImageIcon className="w-10 h-10" />
+                          <span className="text-xs font-bold mt-1">Sin imagen (sube WebP o usa el prompt IA)</span>
+                        </div>
+                      )}
+
+                      {sceneHotspots.map((hs) => {
+                        const selected = hs.id === selectedHotspotId;
+                        return (
+                          <button
+                            key={hs.id}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedHotspotId(hs.id);
+                              setPlacingMode(false);
+                            }}
+                            style={{
+                              left: `${hs.x}%`,
+                              top: `${hs.y}%`,
+                              width: `${hs.w}%`,
+                              height: `${hs.h}%`,
+                            }}
+                            className={`absolute rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 transition cursor-pointer ${
+                              selected
+                                ? 'bg-amber-500/35 border-amber-300 shadow-lg z-10'
+                                : 'bg-black/45 border-white/40 hover:border-amber-300'
+                            }`}
+                          >
+                            {hs.sticker_icon && <span className="text-lg leading-none">{hs.sticker_icon}</span>}
+                            <span className="px-1.5 py-0.5 rounded bg-black/80 text-white text-[10px] font-bold max-w-full truncate">
+                              {hs.title}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Textos ocultos para sala oscura / UV */}
+                  {activeScene.lighting_mode !== 'normal' && (
+                    <div className="rounded-2xl bg-slate-900 border border-amber-400/30 p-4 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
+                          <Flashlight className="w-4 h-4" />
+                          Textos ocultos (solo visibles con linterna / UV)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={addDarkOverlay}
+                          className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 text-[11px] font-black cursor-pointer"
+                        >
+                          + Añadir texto
+                        </button>
+                      </div>
+                      {(activeScene.lighting_config?.dark_overlays || []).map((ov, idx) => (
+                        <div key={ov.id} className="grid grid-cols-12 gap-1.5 items-center text-xs">
+                          <input
+                            type="text"
+                            value={ov.text}
+                            onChange={(e) => {
+                              const next = [...(activeScene.lighting_config?.dark_overlays || [])];
+                              next[idx] = { ...ov, text: e.target.value };
+                              updateScene(activeScene.id, {
+                                lighting_config: { ...(activeScene.lighting_config || {}), dark_overlays: next },
+                              });
+                            }}
+                            className="col-span-6 px-2 py-1 rounded-lg bg-slate-950 border border-white/15 text-amber-200 font-mono text-xs"
+                          />
+                          <input
+                            type="number"
+                            value={ov.x}
+                            onChange={(e) => {
+                              const next = [...(activeScene.lighting_config?.dark_overlays || [])];
+                              next[idx] = { ...ov, x: Number(e.target.value) || 0 };
+                              updateScene(activeScene.id, {
+                                lighting_config: { ...(activeScene.lighting_config || {}), dark_overlays: next },
+                              });
+                            }}
+                            title="Posición X %"
+                            className="col-span-2 px-1.5 py-1 rounded-lg bg-slate-950 border border-white/15 text-center text-xs"
+                          />
+                          <input
+                            type="number"
+                            value={ov.y}
+                            onChange={(e) => {
+                              const next = [...(activeScene.lighting_config?.dark_overlays || [])];
+                              next[idx] = { ...ov, y: Number(e.target.value) || 0 };
+                              updateScene(activeScene.id, {
+                                lighting_config: { ...(activeScene.lighting_config || {}), dark_overlays: next },
+                              });
+                            }}
+                            title="Posición Y %"
+                            className="col-span-2 px-1.5 py-1 rounded-lg bg-slate-950 border border-white/15 text-center text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = (activeScene.lighting_config?.dark_overlays || []).filter((x) => x.id !== ov.id);
+                              updateScene(activeScene.id, {
+                                lighting_config: { ...(activeScene.lighting_config || {}), dark_overlays: next },
+                              });
+                            }}
+                            className="col-span-2 p-1 rounded-lg bg-rose-500/15 text-rose-300 flex justify-center cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="p-8 rounded-2xl bg-slate-900 border border-white/10 text-center text-xs text-slate-400">
+                  Crea una habitación para empezar.
+                </div>
+              )}
+            </section>
+
+            {/* Columna 3: Inspector del Hotspot seleccionado (público + secreto anti-F12) */}
+            <aside className="lg:col-span-4 rounded-2xl bg-slate-900 border border-white/10 p-4 space-y-3">
+              {activeHotspot && activeSecret ? (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-amber-300">
+                      Inspector de Hotspot
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => deleteHotspot(activeHotspot.id)}
+                      className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-12 gap-2">
+                    <input
+                      type="text"
+                      maxLength={4}
+                      value={activeHotspot.sticker_icon || ''}
+                      onChange={(e) => updateHotspot(activeHotspot.id, { sticker_icon: e.target.value || null })}
+                      placeholder="🔍"
+                      className="col-span-3 px-2 py-1.5 rounded-xl bg-slate-950 border border-white/15 text-center text-base"
+                    />
+                    <input
+                      type="text"
+                      value={activeHotspot.title}
+                      onChange={(e) => updateHotspot(activeHotspot.id, { title: e.target.value })}
+                      className="col-span-9 px-3 py-1.5 rounded-xl bg-slate-950 border border-white/15 text-xs font-bold text-white"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <label className="space-y-1 font-bold text-slate-400">
+                      <span>Acción</span>
+                      <select
+                        value={activeHotspot.action_type}
+                        onChange={(e) => {
+                          const nextAction = e.target.value as HotspotActionType;
+                          updateHotspot(activeHotspot.id, {
+                            action_type: nextAction,
+                            challenge_type:
+                              nextAction === 'challenge' || nextAction === 'exit'
+                                ? activeHotspot.challenge_type || 'numeric'
+                                : null,
+                          });
+                        }}
+                        className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-white/15 text-white font-bold"
+                      >
+                        <option value="clue">🔍 Pista / Nota</option>
+                        <option value="pickup">🎒 Recoger objeto</option>
+                        <option value="challenge">🔒 Reto / Candado</option>
+                        <option value="portal">🚪 Ir a habitación / Zoom</option>
+                        <option value="collab_gate">🤝 Compuerta colaborativa</option>
+                        <option value="exit">🏆 Salida Final</option>
+                      </select>
+                    </label>
+
+                    {(activeHotspot.action_type === 'challenge' || activeHotspot.action_type === 'exit') && (
+                      <label className="space-y-1 font-bold text-slate-400">
+                        <span>Tipo de reto</span>
+                        <select
+                          value={activeHotspot.challenge_type || 'numeric'}
+                          onChange={(e) =>
+                            updateHotspot(activeHotspot.id, { challenge_type: e.target.value as ChallengeType })
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-white/15 text-white font-bold"
+                        >
+                          <option value="numeric">🔢 Código numérico</option>
+                          <option value="word">🔤 Palabra / Contraseña</option>
+                          <option value="quiz">📝 Test de temario</option>
+                          <option value="item">🔑 Objeto inventario</option>
+                          <option value="sequence">🧭 Secuencia direccional</option>
+                          <option value="order_match">🧩 Ordenar pasos</option>
+                          <option value="minigame">🕹️ Minijuego arcade</option>
+                        </select>
+                      </label>
+                    )}
+
+                    {(activeHotspot.action_type === 'portal' || activeHotspot.action_type === 'collab_gate') && (
+                      <label className="space-y-1 font-bold text-slate-400">
+                        <span>Escena destino</span>
+                        <select
+                          value={activeHotspot.target_scene_id || ''}
+                          onChange={(e) =>
+                            updateHotspot(activeHotspot.id, { target_scene_id: e.target.value || null })
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-white/15 text-white font-bold"
+                        >
+                          <option value="">Selecciona destino...</option>
+                          {scenes
+                            .filter((s) => s.id !== activeHotspot.scene_id)
+                            .map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.title}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                    )}
+                  </div>
+
+                  {/* Configuración específica del reto + solución secreta */}
+                  {(activeHotspot.action_type === 'challenge' || activeHotspot.action_type === 'exit') && (
+                    <div className="p-3 rounded-xl bg-slate-950/80 border border-white/10 space-y-2.5 text-xs">
+                      <textarea
+                        rows={2}
+                        value={activeHotspot.public_config?.prompt || ''}
+                        onChange={(e) =>
+                          updateHotspot(activeHotspot.id, {
+                            public_config: { ...(activeHotspot.public_config || {}), prompt: e.target.value },
+                          })
+                        }
+                        placeholder="Enunciado visible para el alumno..."
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-white"
+                      />
+
+                      {activeHotspot.challenge_type === 'numeric' && (
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-emerald-300 shrink-0">Código secreto:</span>
+                          <input
+                            type="text"
+                            value={activeSecret.solution_config?.code || ''}
+                            onChange={(e) => {
+                              const digits = e.target.value.replace(/\D/g, '').slice(0, 8);
+                              updateSecret(activeHotspot.id, {
+                                solution_config: { ...(activeSecret.solution_config || {}), code: digits },
+                              });
+                              updateHotspot(activeHotspot.id, {
+                                public_config: { ...(activeHotspot.public_config || {}), digits: Math.max(3, digits.length) },
+                              });
+                            }}
+                            placeholder="Ej. 4827"
+                            className="flex-1 px-2.5 py-1 rounded-lg bg-slate-900 border border-emerald-400/40 font-mono font-black text-emerald-300"
+                          />
+                        </div>
+                      )}
+
+                      {activeHotspot.challenge_type === 'word' && (
+                        <label className="block space-y-1">
+                          <span className="font-bold text-emerald-300">Palabras válidas (separadas por coma):</span>
+                          <input
+                            type="text"
+                            value={(activeSecret.solution_config?.accepted_words || []).join(', ')}
+                            onChange={(e) =>
+                              updateSecret(activeHotspot.id, {
+                                solution_config: {
+                                  ...(activeSecret.solution_config || {}),
+                                  accepted_words: e.target.value
+                                    .split(',')
+                                    .map((w) => w.trim())
+                                    .filter(Boolean),
+                                },
+                              })
+                            }
+                            placeholder="mitocondria, mitocondrias"
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-emerald-400/40 text-emerald-200 font-bold"
+                          />
+                        </label>
+                      )}
+
+                      {activeHotspot.challenge_type === 'sequence' && (
+                        <label className="block space-y-1">
+                          <span className="font-bold text-emerald-300">Secuencia direccional (U, D, L, R separados por coma):</span>
+                          <input
+                            type="text"
+                            value={(activeSecret.solution_config?.sequence || []).join(',')}
+                            onChange={(e) => {
+                              const arr = e.target.value
+                                .toUpperCase()
+                                .split(/[,\s]+/)
+                                .filter((x) => ['U', 'D', 'L', 'R'].includes(x));
+                              updateSecret(activeHotspot.id, {
+                                solution_config: { ...(activeSecret.solution_config || {}), sequence: arr },
+                              });
+                              updateHotspot(activeHotspot.id, {
+                                public_config: {
+                                  ...(activeHotspot.public_config || {}),
+                                  sequence_mode: 'directions',
+                                  sequence_length: Math.max(2, arr.length),
+                                },
+                              });
+                            }}
+                            placeholder="U,R,D,L"
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-emerald-400/40 font-mono font-bold text-emerald-200"
+                          />
+                        </label>
+                      )}
+
+                      {activeHotspot.challenge_type === 'minigame' && (
+                        <div className="grid grid-cols-2 gap-2">
+                          <select
+                            value={activeHotspot.public_config?.minigame_kind || 'dino_jump'}
+                            onChange={(e) =>
+                              updateHotspot(activeHotspot.id, {
+                                public_config: {
+                                  ...(activeHotspot.public_config || {}),
+                                  minigame_kind: e.target.value as MinigameKind,
+                                },
+                              })
+                            }
+                            className="px-2 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-white font-bold"
+                          >
+                            {MINIGAME_CATALOG.map((m) => (
+                              <option key={m.kind} value={m.kind}>
+                                {m.icon} {m.title}
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            value={activeHotspot.public_config?.minigame_difficulty || 'normal'}
+                            onChange={(e) =>
+                              updateHotspot(activeHotspot.id, {
+                                public_config: {
+                                  ...(activeHotspot.public_config || {}),
+                                  minigame_difficulty: e.target.value as 'easy' | 'normal' | 'hard',
+                                },
+                              })
+                            }
+                            className="px-2 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-white font-bold"
+                          >
+                            <option value="easy">Fácil</option>
+                            <option value="normal">Normal</option>
+                            <option value="hard">Difícil</option>
+                          </select>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Recompensa / Pista / Objeto entregado */}
+                  <div className="p-3 rounded-xl bg-slate-950/60 border border-white/10 space-y-2 text-xs">
+                    <span className="font-black text-slate-300 block">Recompensa al inspeccionar / resolver</span>
+                    <input
+                      type="text"
+                      value={activeSecret.reward_payload?.message || ''}
+                      onChange={(e) =>
+                        updateSecret(activeHotspot.id, {
+                          reward_payload: { ...(activeSecret.reward_payload || {}), message: e.target.value },
+                        })
+                      }
+                      placeholder="Mensaje al desbloquear..."
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-white"
+                    />
+                    <input
+                      type="text"
+                      value={activeSecret.reward_payload?.clue_text || ''}
+                      onChange={(e) =>
+                        updateSecret(activeHotspot.id, {
+                          reward_payload: { ...(activeSecret.reward_payload || {}), clue_text: e.target.value },
+                        })
+                      }
+                      placeholder="Texto de pista revelada (opcional)..."
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-amber-200"
+                    />
+                  </div>
+
+                  {/* Pista progresiva 1 */}
+                  <div className="p-3 rounded-xl bg-slate-950/60 border border-white/10 space-y-1.5 text-xs">
+                    <span className="font-black text-amber-300 block">💡 Pista progresiva (Nivel 1)</span>
+                    <input
+                      type="text"
+                      value={activeSecret.hints?.[0]?.text || ''}
+                      onChange={(e) => {
+                        const txt = e.target.value;
+                        updateSecret(activeHotspot.id, {
+                          hints: txt.trim() ? [{ level: 1, text: txt }] : [],
+                        });
+                      }}
+                      placeholder="Ayuda sutil si el alumno se atasca..."
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-white"
+                    />
+                  </div>
+                </>
+              ) : (
+                <div className="py-12 text-center text-xs text-slate-400 space-y-2">
+                  <p>Haz clic en cualquier hotspot del lienzo para editar su reto, solución secreta, pistas y recompensa.</p>
+                </div>
+              )}
+            </aside>
+          </div>
+        )}
+
+        {tab === 'settings' && (
+          <div className="max-w-3xl mx-auto rounded-3xl bg-slate-900 border border-white/10 p-6 space-y-5">
+            <div className="flex items-center gap-2">
+              <Settings className="w-5 h-5 text-amber-400" />
+              <h2 className="text-base font-black text-white">Configuración del Escape Room</h2>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <label className="space-y-1 font-bold text-slate-300">
+                <span>Título</span>
+                <input
+                  type="text"
+                  value={room.title}
+                  onChange={(e) => setRoom({ ...room, title: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white"
+                />
+              </label>
+              <label className="space-y-1 font-bold text-slate-300">
+                <span>Asignatura / Módulo</span>
+                <input
+                  type="text"
+                  value={room.subject}
+                  onChange={(e) => setRoom({ ...room, subject: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white"
+                />
+              </label>
+              <label className="space-y-1 font-bold text-slate-300">
+                <span>Piel temática</span>
+                <select
+                  value={room.theme_skin}
+                  onChange={(e) => setRoom({ ...room, theme_skin: e.target.value as ThemeSkin })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white"
+                >
+                  {Object.values(THEME_SKINS).map((sk) => (
+                    <option key={sk.id} value={sk.id}>
+                      {sk.icon} {sk.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1 font-bold text-slate-300">
+                <span>Límite de tiempo (min, 0 = sin límite)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={180}
+                  value={room.time_limit_minutes}
+                  onChange={(e) => setRoom({ ...room, time_limit_minutes: Math.max(0, Number(e.target.value) || 0) })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white font-bold"
+                />
+              </label>
+              <label className="space-y-1 font-bold text-slate-300">
+                <span>Evaluación</span>
+                <select
+                  value={room.grading_mode}
+                  onChange={(e) => setRoom({ ...room, grading_mode: e.target.value as GradingMode })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white"
+                >
+                  <option value="graded">📊 Evaluado (nota proporcional en Control)</option>
+                  <option value="fun">🎉 Puramente lúdico (sin nota)</option>
+                </select>
+              </label>
+              <label className="space-y-1 font-bold text-slate-300">
+                <span>Modo colaborativo</span>
+                <select
+                  value={room.collab_mode}
+                  onChange={(e) => setRoom({ ...room, collab_mode: e.target.value as CollabMode })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white"
+                >
+                  <option value="none">Individual / Parejas independientes</option>
+                  <option value="roles">🤝 Colaborativo por ramas/roles (contraseña compartida)</option>
+                  <option value="class_gates">🚪 Compuertas de clase sincronizadas</option>
+                </select>
+              </label>
+              <label className="space-y-1 font-bold text-slate-300">
+                <span>Exploración de hotspots</span>
+                <select
+                  value={room.exploration_mode}
+                  onChange={(e) => setRoom({ ...room, exploration_mode: e.target.value as ExplorationMode })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white"
+                >
+                  <option value="guided">🔍 Guiada (botón Inspeccionar sala)</option>
+                  <option value="detective">🕵️ Detective (sin ayudas visuales)</option>
+                </select>
+              </label>
+              <label className="flex items-center gap-2 font-bold text-slate-200 pt-5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={room.allow_pairs}
+                  onChange={(e) => setRoom({ ...room, allow_pairs: e.target.checked })}
+                  className="w-4 h-4 accent-amber-500"
+                />
+                <span>Permitir parejas en un mismo PC</span>
+              </label>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() =>
+                  saveRoomSettings({
+                    title: room.title,
+                    subject: room.subject,
+                    theme_skin: room.theme_skin,
+                    time_limit_minutes: room.time_limit_minutes,
+                    grading_mode: room.grading_mode,
+                    collab_mode: room.collab_mode,
+                    exploration_mode: room.exploration_mode,
+                    allow_pairs: room.allow_pairs,
+                  })
+                }
+                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black inline-flex items-center gap-2 cursor-pointer"
+              >
+                <Save className="w-4 h-4" />
+                <span>Guardar ajustes</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {tab === 'validator' && (
+          <div className="max-w-3xl mx-auto rounded-3xl bg-slate-900 border border-white/10 p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className={`w-5 h-5 ${validation.valid ? 'text-emerald-400' : 'text-rose-400'}`} />
+                <h2 className="text-base font-black text-white">Validador Automático del Grafo (Anti Soft-Lock)</h2>
+              </div>
+              <span className="text-xs font-bold text-slate-400">
+                Escenas alcanzables: {validation.reachableSceneCount}/{validation.totalScenes}
+              </span>
+            </div>
+
+            {validation.issues.length === 0 ? (
+              <div className="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 text-xs font-bold">
+                ✓ ¡Perfecto! Desde la habitación inicial existe una ruta resoluble hasta la salida y no se han detectado bloqueos ni retos incompletos.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {validation.issues.map((iss, idx) => (
+                  <div
+                    key={idx}
+                    className={`p-3 rounded-xl border text-xs font-bold ${
+                      iss.level === 'error'
+                        ? 'bg-rose-500/15 border-rose-400/40 text-rose-200'
+                        : 'bg-amber-500/15 border-amber-400/40 text-amber-200'
+                    }`}
+                  >
+                    {iss.level === 'error' ? '❌ Error: ' : '⚠️ Aviso: '}
+                    {iss.message}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-black shadow-xl animate-fade-in">
+          ✓ {toast}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -47,11 +47,16 @@ function formatClock(totalSeconds: number): string {
 }
 
 export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
-  const { pin } = useParams<{ pin: string }>();
+  const { pin, roomId: previewRoomId } = useParams<{ pin?: string; roomId?: string }>();
+  const isTeacherPreview = Boolean(previewRoomId);
+  const isLocalPlay = isDemo || isTeacherPreview;
   const cleanPin = (pin || '').trim().toUpperCase();
 
-  const [loading, setLoading] = useState(!isDemo);
+  const [loading, setLoading] = useState(!isDemo || isTeacherPreview);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [localSecrets, setLocalSecrets] = useState<Record<string, any>>(
+    isTeacherPreview ? {} : DEMO_ESCAPE_BUNDLE.secrets
+  );
 
   // Join form (for real PIN sessions)
   const [teamName, setTeamName] = useState(() => localStorage.getItem('magrana_escape_team') || '');
@@ -112,9 +117,75 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
     setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 3200);
   }, []);
 
+  // Load teacher's own room when in /preview/:roomId
+  useEffect(() => {
+    if (!previewRoomId) return;
+    let active = true;
+    const loadPreview = async () => {
+      setLoading(true);
+      setErrorMsg(null);
+      try {
+        const [{ data: rm, error: rErr }, { data: scs }, { data: hss }, { data: secs }] = await Promise.all([
+          supabase.from('escape_rooms').select('*').eq('id', previewRoomId).single(),
+          supabase.from('escape_scenes').select('*').eq('room_id', previewRoomId).order('order_index', { ascending: true }),
+          supabase.from('escape_hotspots').select('*').eq('room_id', previewRoomId).order('order_index', { ascending: true }),
+          supabase.from('escape_hotspot_secrets').select('*').eq('room_id', previewRoomId),
+        ]);
+        if (!active) return;
+        if (rErr || !rm) {
+          setErrorMsg('No se pudo cargar la vista previa de este Escape Room.');
+          return;
+        }
+        const scList = (scs || []) as EscapeScene[];
+        const secMap: Record<string, any> = {};
+        (secs || []).forEach((s: any) => {
+          secMap[s.hotspot_id] = s;
+        });
+        setRoom(rm as EscapeRoom);
+        setScenes(scList);
+        setHotspots((hss || []) as EscapeHotspot[]);
+        setLocalSecrets(secMap);
+        const startSc = scList.find((s) => s.is_start && !s.parent_scene_id) || scList[0];
+        setRun({
+          id: 'preview-run',
+          session_id: 'preview-session',
+          room_id: rm.id,
+          run_key: 'preview',
+          team_name: 'Prueba Docente',
+          assigned_role_key: null,
+          members: [{ student_key: 'preview', name: 'Docente' }],
+          current_scene_id: startSc?.id || null,
+          inventory: [],
+          solved_hotspot_ids: [],
+          inspected_hotspot_ids: [],
+          unlocked_rewards: {},
+          unlocked_hints: {},
+          hints_used_count: 0,
+          wrong_attempts_count: 0,
+          minigame_fails: {},
+          cooldown_until: {},
+          penalty_seconds: 0,
+          elapsed_seconds: 0,
+          status: 'in_progress',
+          score: null,
+          edukard_rewarded: false,
+          started_at: new Date().toISOString(),
+          finished_at: null,
+        });
+        setJoined(true);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    loadPreview();
+    return () => {
+      active = false;
+    };
+  }, [previewRoomId]);
+
   // Load session info when entering /play/:pin
   useEffect(() => {
-    if (isDemo || !cleanPin) return;
+    if (isLocalPlay || !cleanPin) return;
     let active = true;
     const loadSessionPreview = async () => {
       setLoading(true);
@@ -258,7 +329,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
       return;
     }
 
-    const secret = DEMO_ESCAPE_BUNDLE.secrets[hs.id];
+    const secret = localSecrets[hs.id];
     const reward = secret?.reward_payload || {};
     let nextInv = [...run.inventory];
     if (reward.grant_item && !nextInv.some((it) => it.id === reward.grant_item!.id)) {
@@ -291,7 +362,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
 
   const handleDemoSubmitChallenge = (hs: EscapeHotspot, answer: Record<string, any>) => {
     if (!run || !room) return;
-    const secret = DEMO_ESCAPE_BUNDLE.secrets[hs.id];
+    const secret = localSecrets[hs.id];
     const sol = secret?.solution_config || {};
     let ok = false;
 
@@ -469,7 +540,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
   const handleRequestHint = async () => {
     if (!activeChallengeHs || !run) return;
     if (isDemo) {
-      const secret = DEMO_ESCAPE_BUNDLE.secrets[activeChallengeHs.id];
+      const secret = localSecrets[activeChallengeHs.id];
       const existing = run.unlocked_hints[activeChallengeHs.id] || [];
       const nextHint = secret?.hints?.[existing.length];
       if (!nextHint) return;
