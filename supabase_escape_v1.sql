@@ -952,6 +952,95 @@ END;
 $$;
 
 -- ============================================================================
+-- RPC 6: Clonar Escape Room público en 1 clic (remapeando IDs de escenas/hotspots)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION public.escape_clone_room(
+  p_source_room_id UUID,
+  p_author_name TEXT DEFAULT 'Docente'
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  v_src public.escape_rooms;
+  v_new_room_id UUID;
+  v_scene RECORD;
+  v_hs RECORD;
+  v_sec public.escape_hotspot_secrets;
+  v_scene_map JSONB := '{}'::jsonb;
+  v_hs_map JSONB := '{}'::jsonb;
+  v_new_id UUID;
+BEGIN
+  IF v_uid IS NULL THEN
+    RETURN jsonb_build_object('ok', FALSE, 'error', 'Debes iniciar sesión.');
+  END IF;
+
+  SELECT * INTO v_src
+  FROM public.escape_rooms
+  WHERE id = p_source_room_id AND (is_public = TRUE OR teacher_id = v_uid);
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', FALSE, 'error', 'Escape Room no encontrado o privado.');
+  END IF;
+
+  INSERT INTO public.escape_rooms (
+    teacher_id, title, subject, description, theme_skin, accent_color,
+    intro_story, victory_story, timeout_story, time_limit_minutes,
+    exploration_mode, allow_pairs, collab_mode, collab_config,
+    grading_mode, grading_config, is_public, tags, author_name
+  ) VALUES (
+    v_uid, v_src.title || ' (Copia)', v_src.subject, v_src.description, v_src.theme_skin, v_src.accent_color,
+    v_src.intro_story, v_src.victory_story, v_src.timeout_story, v_src.time_limit_minutes,
+    v_src.exploration_mode, v_src.allow_pairs, v_src.collab_mode, v_src.collab_config,
+    v_src.grading_mode, v_src.grading_config, FALSE, v_src.tags, COALESCE(NULLIF(TRIM(p_author_name), ''), 'Docente')
+  )
+  RETURNING id INTO v_new_room_id;
+
+  -- Mapear escenas
+  FOR v_scene IN SELECT * FROM public.escape_scenes WHERE room_id = p_source_room_id ORDER BY parent_scene_id NULLS FIRST, order_index ASC LOOP
+    v_new_id := gen_random_uuid();
+    v_scene_map := v_scene_map || jsonb_build_object(v_scene.id::TEXT, v_new_id::TEXT);
+    INSERT INTO public.escape_scenes (
+      id, room_id, parent_scene_id, role_key, title, narrative_text,
+      image_url, alt_image_url, image_prompt, lighting_mode, lighting_config, is_start, order_index
+    ) VALUES (
+      v_new_id, v_new_room_id,
+      CASE WHEN v_scene.parent_scene_id IS NOT NULL THEN (v_scene_map ->> v_scene.parent_scene_id::TEXT)::UUID ELSE NULL END,
+      v_scene.role_key, v_scene.title, v_scene.narrative_text,
+      v_scene.image_url, v_scene.alt_image_url, v_scene.image_prompt, v_scene.lighting_mode, v_scene.lighting_config,
+      v_scene.is_start, v_scene.order_index
+    );
+  END LOOP;
+
+  -- Mapear hotspots y secretos
+  FOR v_hs IN SELECT * FROM public.escape_hotspots WHERE room_id = p_source_room_id ORDER BY order_index ASC LOOP
+    v_new_id := gen_random_uuid();
+    v_hs_map := v_hs_map || jsonb_build_object(v_hs.id::TEXT, v_new_id::TEXT);
+    INSERT INTO public.escape_hotspots (
+      id, room_id, scene_id, title, x, y, w, h, sticker_icon, action_type, challenge_type,
+      target_scene_id, required_item_id, consume_required_item, collab_gate_key, public_config, hint_count, order_index
+    ) VALUES (
+      v_new_id, v_new_room_id, (v_scene_map ->> v_hs.scene_id::TEXT)::UUID,
+      v_hs.title, v_hs.x, v_hs.y, v_hs.w, v_hs.h, v_hs.sticker_icon, v_hs.action_type, v_hs.challenge_type,
+      CASE WHEN v_hs.target_scene_id IS NOT NULL THEN (v_scene_map ->> v_hs.target_scene_id::TEXT)::UUID ELSE NULL END,
+      v_hs.required_item_id, v_hs.consume_required_item, v_hs.collab_gate_key, v_hs.public_config, v_hs.hint_count, v_hs.order_index
+    );
+
+    SELECT * INTO v_sec FROM public.escape_hotspot_secrets WHERE hotspot_id = v_hs.id;
+    IF FOUND THEN
+      INSERT INTO public.escape_hotspot_secrets (hotspot_id, room_id, teacher_id, solution_config, hints, reward_payload)
+      VALUES (v_new_id, v_new_room_id, v_uid, v_sec.solution_config, v_sec.hints, v_sec.reward_payload);
+    END IF;
+  END LOOP;
+
+  UPDATE public.escape_rooms SET downloads_count = downloads_count + 1 WHERE id = p_source_room_id;
+  RETURN jsonb_build_object('ok', TRUE, 'room_id', v_new_room_id);
+END;
+$$;
+
+-- ============================================================================
 -- Storage bucket 'escape-assets' (imágenes WebP comprimidas de habitaciones)
 -- ============================================================================
 INSERT INTO storage.buckets (id, name, public)

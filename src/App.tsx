@@ -5,6 +5,7 @@ import EscapePlayer from './pages/EscapePlayer';
 import MinigamesPlayground from './pages/MinigamesPlayground';
 import TeacherDashboard from './pages/TeacherDashboard';
 import RoomEditor from './pages/RoomEditor';
+import LiveControlRoom from './pages/LiveControlRoom';
 
 export default function App() {
   return (
@@ -14,6 +15,7 @@ export default function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/teacher" element={<TeacherDashboard />} />
           <Route path="/editor/:roomId" element={<RoomEditor />} />
+          <Route path="/session/:sessionId" element={<LiveControlRoom />} />
           <Route path="/preview/:roomId" element={<EscapePlayer isDemo={true} />} />
           <Route path="/demo" element={<EscapePlayer isDemo={true} />} />
           <Route path="/minigames" element={<MinigamesPlayground />} />

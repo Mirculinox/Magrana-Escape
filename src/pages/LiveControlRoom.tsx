@@ -1,0 +1,624 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  BarChart3,
+  Check,
+  Clock,
+  Coins,
+  Copy,
+  Lightbulb,
+  Monitor,
+  Pause,
+  Play,
+  Send,
+  StopCircle,
+  Trophy,
+  Unlock,
+  Users,
+} from 'lucide-react';
+import { supabase } from '../utils/supabase';
+import { getSkin } from '../utils/skins';
+import type { EscapeHotspot, EscapeRoom, EscapeRun, EscapeScene, EscapeSession } from '../types/escape';
+
+interface AttemptLogRow {
+  id: string;
+  run_id: string;
+  hotspot_id: string;
+  challenge_type: string;
+  is_correct: boolean;
+  suspect_shortcut: boolean;
+}
+
+export default function LiveControlRoom() {
+  const { sessionId } = useParams<{ sessionId: string }>();
+
+  const [loading, setLoading] = useState(true);
+  const [session, setSession] = useState<EscapeSession | null>(null);
+  const [room, setRoom] = useState<EscapeRoom | null>(null);
+  const [scenes, setScenes] = useState<EscapeScene[]>([]);
+  const [hotspots, setHotspots] = useState<EscapeHotspot[]>([]);
+  const [runs, setRuns] = useState<EscapeRun[]>([]);
+  const [logs, setLogs] = useState<AttemptLogRow[]>([]);
+
+  const [projectorMode, setProjectorMode] = useState(false);
+  const [globalHintDraft, setGlobalHintDraft] = useState('');
+  const [copiedPin, setCopiedPin] = useState(false);
+  const [overrideFragKey, setOverrideFragKey] = useState('');
+  const [overrideFragVal, setOverrideFragVal] = useState('');
+  const [overrideGateKey, setOverrideGateKey] = useState('');
+  const [toast, setToast] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(Date.now());
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast((p) => (p === msg ? null : p)), 2600);
+  };
+
+  const loadAll = useCallback(async () => {
+    if (!sessionId) return;
+    setLoading(true);
+    try {
+      const { data: sess } = await supabase
+        .from('escape_sessions')
+        .select('*')
+        .eq('id', sessionId)
+        .single();
+      if (!sess) return;
+      setSession(sess as EscapeSession);
+      setGlobalHintDraft(sess.global_hint || '');
+
+      const [{ data: rm }, { data: scs }, { data: hss }, { data: rns }, { data: lgs }] = await Promise.all([
+        supabase.from('escape_rooms').select('*').eq('id', sess.room_id).single(),
+        supabase.from('escape_scenes').select('*').eq('room_id', sess.room_id).order('order_index', { ascending: true }),
+        supabase.from('escape_hotspots').select('*').eq('room_id', sess.room_id).order('order_index', { ascending: true }),
+        supabase.from('escape_runs').select('*').eq('session_id', sessionId).order('updated_at', { ascending: false }),
+        supabase.from('escape_attempt_logs').select('id, run_id, hotspot_id, challenge_type, is_correct, suspect_shortcut').eq('session_id', sessionId),
+      ]);
+      setRoom(rm as EscapeRoom);
+      setScenes((scs || []) as EscapeScene[]);
+      setHotspots((hss || []) as EscapeHotspot[]);
+      setRuns((rns || []) as EscapeRun[]);
+      setLogs((lgs || []) as AttemptLogRow[]);
+    } finally {
+      setLoading(false);
+    }
+  }, [sessionId]);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  // Realtime sync on escape_runs and escape_sessions (0 ms Vercel Fluid CPU)
+  useEffect(() => {
+    if (!sessionId) return;
+    const ch = supabase
+      .channel(`control-room-${sessionId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'escape_runs', filter: `session_id=eq.${sessionId}` },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            setRuns((prev) => [payload.new as EscapeRun, ...prev.filter((r) => r.id !== (payload.new as any).id)]);
+          } else if (payload.eventType === 'UPDATE') {
+            setRuns((prev) => prev.map((r) => (r.id === (payload.new as any).id ? (payload.new as EscapeRun) : r)));
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'escape_sessions', filter: `id=eq.${sessionId}` },
+        (payload) => {
+          setSession(payload.new as EscapeSession);
+        }
+      )
+      .subscribe();
+
+    const tick = setInterval(() => setNowMs(Date.now()), 5000);
+    return () => {
+      clearInterval(tick);
+      supabase.removeChannel(ch);
+    };
+  }, [sessionId]);
+
+  const totalChallenges = useMemo(
+    () => Math.max(1, hotspots.filter((h) => h.action_type === 'challenge' || h.action_type === 'exit').length),
+    [hotspots]
+  );
+
+  const sceneById = useMemo(() => {
+    const m = new Map<string, EscapeScene>();
+    scenes.forEach((s) => m.set(s.id, s));
+    return m;
+  }, [scenes]);
+
+  const hotspotById = useMemo(() => {
+    const m = new Map<string, EscapeHotspot>();
+    hotspots.forEach((h) => m.set(h.id, h));
+    return m;
+  }, [hotspots]);
+
+  // Analítica pedagógica: preguntas/candados con más fallos
+  const challengeStats = useMemo(() => {
+    const map = new Map<string, { hotspot: EscapeHotspot; attempts: number; fails: number; shortcuts: number }>();
+    for (const lg of logs) {
+      const hs = hotspotById.get(lg.hotspot_id);
+      if (!hs) continue;
+      const cur = map.get(hs.id) || { hotspot: hs, attempts: 0, fails: 0, shortcuts: 0 };
+      cur.attempts += 1;
+      if (!lg.is_correct) cur.fails += 1;
+      if (lg.suspect_shortcut) cur.shortcuts += 1;
+      map.set(hs.id, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.fails - a.fails);
+  }, [logs, hotspotById]);
+
+  const suspectRunIds = useMemo(() => {
+    return new Set(logs.filter((l) => l.suspect_shortcut).map((l) => l.run_id));
+  }, [logs]);
+
+  const updateSession = async (patch: Partial<EscapeSession>, msg: string) => {
+    if (!session) return;
+    setSession({ ...session, ...patch });
+    await supabase.from('escape_sessions').update(patch).eq('id', session.id);
+    showToast(msg);
+  };
+
+  const handleCollabOverride = async (action: 'unlock_gate' | 'reveal_fragment') => {
+    if (!session) return;
+    if (action === 'unlock_gate') {
+      if (!overrideGateKey.trim()) return;
+      const { error } = await supabase.rpc('escape_teacher_override_collab', {
+        p_session_id: session.id,
+        p_action: 'unlock_gate',
+        p_key: overrideGateKey.trim(),
+      });
+      if (error) return alert(error.message);
+      setOverrideGateKey('');
+      showToast('Compuerta colaborativa desbloqueada');
+    } else {
+      if (!overrideFragKey.trim() || !overrideFragVal.trim()) return;
+      const { error } = await supabase.rpc('escape_teacher_override_collab', {
+        p_session_id: session.id,
+        p_action: 'reveal_fragment',
+        p_key: overrideFragKey.trim(),
+        p_value: overrideFragVal.trim(),
+        p_label: overrideFragKey.trim(),
+      });
+      if (error) return alert(error.message);
+      setOverrideFragKey('');
+      setOverrideFragVal('');
+      showToast('Fragmento revelado a la clase');
+    }
+  };
+
+  const handleAwardEdukardCoins = async (runItem: EscapeRun) => {
+    if (!session?.edukard_room_id) return;
+    const coins = runItem.status === 'escaped' ? 25 : 15;
+    for (const m of runItem.members || []) {
+      await supabase.rpc('edukard_award_coins', {
+        p_room_id: session.edukard_room_id,
+        p_student_key: m.student_key,
+        p_student_name: m.name,
+        p_amount: coins,
+        p_source: 'colab',
+        p_source_ref_id: `escape:${session.id}:${m.student_key}`,
+        p_note: `Magrana Escape: ${room?.title || 'Escape Room'}`,
+        p_magrana_student_id: m.magrana_student_id || null,
+      });
+    }
+    await supabase.from('escape_runs').update({ edukard_rewarded: true }).eq('id', runItem.id);
+    setRuns((prev) => prev.map((r) => (r.id === runItem.id ? { ...r, edukard_rewarded: true } : r)));
+    showToast(`+${coins} 🪙 enviados a ${runItem.team_name}`);
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 text-sm">
+        Cargando Sala de Mando...
+      </div>
+    );
+  }
+
+  if (!session || !room) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 text-slate-300">
+        Sesión no encontrada.
+      </div>
+    );
+  }
+
+  const skinMeta = getSkin(room.theme_skin);
+  const escapedCount = runs.filter((r) => r.status === 'escaped').length;
+  const fragments = session.collab_state?.fragments || {};
+  const unlockedGates = session.collab_state?.unlocked_gates || [];
+
+  // VISTA PROYECTOR (limpia, sin spoilers ni alertas sensibles)
+  if (projectorMode) {
+    return (
+      <div className={`min-h-screen p-6 sm:p-10 space-y-8 ${skinMeta.pageBg} ${skinMeta.fontClass}`}>
+        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <span className="text-5xl">{skinMeta.icon}</span>
+            <div>
+              <h1 className="text-3xl sm:text-4xl font-black text-white">{room.title}</h1>
+              <p className="text-sm opacity-75">
+                {escapedCount} / {runs.length} equipos han escapado
+                {session.status === 'paused' ? ' · ⏸️ EN PAUSA' : ''}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <div className="px-6 py-3 rounded-2xl bg-black/50 border-2 border-amber-400/60 text-center">
+              <div className="text-[10px] font-black uppercase tracking-widest text-amber-300">PIN DE ACCESO</div>
+              <div className="font-mono text-3xl sm:text-4xl font-black text-white tracking-widest">
+                {session.pin_code}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setProjectorMode(false)}
+              className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer"
+            >
+              Salir de Proyector
+            </button>
+          </div>
+        </div>
+
+        {Object.keys(fragments).length > 0 && (
+          <div className="max-w-6xl mx-auto p-6 rounded-3xl bg-black/40 border border-amber-400/40 space-y-3">
+            <div className="text-xs font-black uppercase tracking-wider text-amber-300">
+              🤝 Fragmentos Colaborativos Descubiertos
+            </div>
+            <div className="flex flex-wrap gap-3">
+              {Object.entries(fragments).map(([key, frag]) => (
+                <div key={key} className="px-5 py-3 rounded-2xl bg-emerald-500/20 border border-emerald-400/50 text-center">
+                  <div className="text-[11px] font-bold text-emerald-300">{frag.label || key}</div>
+                  <div className="font-mono text-2xl font-black text-white">{frag.value}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="max-w-6xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {runs.map((r) => {
+            const pct = Math.min(100, Math.round((r.solved_hotspot_ids.length / totalChallenges) * 100));
+            return (
+              <div key={r.id} className={`p-5 rounded-2xl border space-y-2.5 ${skinMeta.panelBg} ${skinMeta.panelBorder}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-base font-black text-white truncate">{r.team_name}</span>
+                  {r.status === 'escaped' ? (
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/25 text-emerald-300 text-xs font-black">
+                      🏆 ¡ESCAPADO!
+                    </span>
+                  ) : (
+                    <span className="font-mono text-xs font-black text-amber-300">{pct}%</span>
+                  )}
+                </div>
+                <div className="h-3 rounded-full bg-black/50 overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-500 ${
+                      r.status === 'escaped' ? 'bg-emerald-400' : 'bg-amber-400'
+                    }`}
+                    style={{ width: `${r.status === 'escaped' ? 100 : pct}%` }}
+                  />
+                </div>
+                <div className="text-xs opacity-70 truncate">
+                  📍 {sceneById.get(r.current_scene_id || '')?.title || 'En juego'}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 pb-14">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-slate-900/95 backdrop-blur-md">
+        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Link to="/teacher" className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white">
+              <ArrowLeft className="w-4 h-4" />
+            </Link>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-sm sm:text-base font-black text-white">Sala de Mando · {room.title}</h1>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const url = `${window.location.origin}/play/${session.pin_code}`;
+                    await navigator.clipboard.writeText(url);
+                    setCopiedPin(true);
+                    setTimeout(() => setCopiedPin(false), 2000);
+                  }}
+                  className="px-2.5 py-0.5 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-300 font-mono text-xs font-black inline-flex items-center gap-1 cursor-pointer"
+                  title="Copiar enlace directo para alumnos"
+                >
+                  <span>PIN: {session.pin_code}</span>
+                  {copiedPin ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                {runs.length} equipos conectados · {escapedCount} escapados · Extra: +{Math.round((session.extra_seconds || 0) / 60)} min
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() =>
+                updateSession(
+                  { status: session.status === 'paused' ? 'active' : 'paused' },
+                  session.status === 'paused' ? 'Sesión reanudada' : 'Sesión en pausa'
+                )
+              }
+              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
+                session.status === 'paused'
+                  ? 'bg-emerald-500 text-slate-950'
+                  : 'bg-amber-500/20 border border-amber-400/40 text-amber-300'
+              }`}
+            >
+              {session.status === 'paused' ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+              <span>{session.status === 'paused' ? 'Reanudar' : 'Pausar'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                updateSession(
+                  { extra_seconds: (session.extra_seconds || 0) + 300 },
+                  '+5 minutos añadidos a toda la clase'
+                )
+              }
+              className="px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-300 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>+5 min</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setProjectorMode(true)}
+              className="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Monitor className="w-3.5 h-3.5" />
+              <span>Vista Proyector</span>
+            </button>
+
+            {session.status !== 'finished' && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm('¿Finalizar esta sesión para toda la clase?')) {
+                    updateSession({ status: 'finished' }, 'Sesión finalizada');
+                  }
+                }}
+                className="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-300 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <StopCircle className="w-3.5 h-3.5" />
+                <span>Finalizar</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto px-4 pt-5 space-y-5">
+        {/* Barra de pista global a toda la clase */}
+        <div className="rounded-2xl bg-slate-900 border border-white/10 p-4 flex flex-wrap items-center gap-2.5">
+          <Lightbulb className="w-4 h-4 text-amber-400 shrink-0" />
+          <input
+            type="text"
+            value={globalHintDraft}
+            onChange={(e) => setGlobalHintDraft(e.target.value)}
+            placeholder="Enviar pista global visible en todas las pantallas de clase..."
+            className="flex-1 min-w-[220px] px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-xs text-white"
+          />
+          <button
+            type="button"
+            onClick={() => updateSession({ global_hint: globalHintDraft.trim() || null }, 'Pista global actualizada')}
+            className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Send className="w-3.5 h-3.5" />
+            <span>Enviar pista</span>
+          </button>
+        </div>
+
+        {/* Panel de Emergencia Colaborativa */}
+        {room.collab_mode !== 'none' && (
+          <div className="rounded-2xl bg-slate-900 border border-fuchsia-500/35 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-black uppercase tracking-wider text-fuchsia-300 flex items-center gap-1.5">
+                <Unlock className="w-4 h-4" />
+                <span>Control Colaborativo (Desbloqueo de emergencia)</span>
+              </h2>
+              <span className="text-[11px] text-slate-400">
+                Compuertas abiertas: {unlockedGates.length} · Fragmentos: {Object.keys(fragments).length}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={overrideGateKey}
+                  onChange={(e) => setOverrideGateKey(e.target.value)}
+                  placeholder="Clave compuerta (ej. gate_1)"
+                  className="flex-1 px-3 py-1.5 rounded-xl bg-slate-950 border border-white/15 text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleCollabOverride('unlock_gate')}
+                  className="px-3 py-1.5 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-extrabold cursor-pointer shrink-0"
+                >
+                  🔓 Abrir compuerta
+                </button>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={overrideFragKey}
+                  onChange={(e) => setOverrideFragKey(e.target.value)}
+                  placeholder="Rama (ej. Rama A)"
+                  className="w-32 px-3 py-1.5 rounded-xl bg-slate-950 border border-white/15 text-white"
+                />
+                <input
+                  type="text"
+                  value={overrideFragVal}
+                  onChange={(e) => setOverrideFragVal(e.target.value)}
+                  placeholder="Fragmento (ej. 48)"
+                  className="flex-1 px-3 py-1.5 rounded-xl bg-slate-950 border border-white/15 text-white font-mono"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleCollabOverride('reveal_fragment')}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold cursor-pointer shrink-0"
+                >
+                  Revelar
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Progreso en vivo de equipos */}
+          <section className="lg:col-span-8 rounded-2xl bg-slate-900 border border-white/10 p-5 space-y-3">
+            <h2 className="text-sm font-black text-white flex items-center gap-2">
+              <Users className="w-4 h-4 text-amber-400" />
+              <span>Equipos y Alumnos en Vivo ({runs.length})</span>
+            </h2>
+
+            {runs.length === 0 ? (
+              <div className="py-10 text-center text-xs text-slate-400">
+                Esperando a que los alumnos entren con el PIN <strong className="font-mono text-amber-300">{session.pin_code}</strong>...
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {runs.map((r) => {
+                  const pct = Math.min(100, Math.round((r.solved_hotspot_ids.length / totalChallenges) * 100));
+                  const minutesIdle = Math.floor((nowMs - new Date(r.started_at).getTime()) / 60000);
+                  const isStuck = r.status === 'in_progress' && minutesIdle >= 6 && r.solved_hotspot_ids.length === 0;
+                  const isSuspect = suspectRunIds.has(r.id);
+
+                  return (
+                    <div key={r.id} className="p-3.5 rounded-xl bg-slate-950/70 border border-white/10 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-black text-white">{r.team_name}</span>
+                          {r.assigned_role_key && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-fuchsia-500/20 text-fuchsia-300">
+                              🤝 {r.assigned_role_key}
+                            </span>
+                          )}
+                          {r.status === 'escaped' && (
+                            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 inline-flex items-center gap-1">
+                              <Trophy className="w-3 h-3" /> Escapado
+                            </span>
+                          )}
+                          {isStuck && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 inline-flex items-center gap-1">
+                              <AlertTriangle className="w-3 h-3" /> Posible atasco
+                            </span>
+                          )}
+                          {isSuspect && (
+                            <span
+                              title="Resolvió un candado muy rápido sin abrir pistas previas"
+                              className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300"
+                            >
+                              ⚡ Revisar posible chivatazo
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="text-slate-400">
+                            💡 {r.hints_used_count} · ✕ {r.wrong_attempts_count}
+                          </span>
+                          {room.grading_mode === 'graded' && r.score !== null && (
+                            <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 font-black">
+                              {r.score}/{room.grading_config.max_score}
+                            </span>
+                          )}
+                          {session.edukard_room_id && !r.edukard_rewarded && (
+                            <button
+                              type="button"
+                              onClick={() => handleAwardEdukardCoins(r)}
+                              className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Coins className="w-3 h-3" />
+                              Dar 🪙
+                            </button>
+                          )}
+                          {r.edukard_rewarded && (
+                            <span className="text-[10px] font-bold text-amber-400">✓ 🪙</span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 text-[11px] text-slate-400">
+                        <span className="truncate">📍 {sceneById.get(r.current_scene_id || '')?.title || 'Inicio'}</span>
+                        <div className="flex-1 h-2 rounded-full bg-slate-800 overflow-hidden">
+                          <div
+                            className={`h-full ${r.status === 'escaped' ? 'bg-emerald-400' : 'bg-amber-400'}`}
+                            style={{ width: `${r.status === 'escaped' ? 100 : pct}%` }}
+                          />
+                        </div>
+                        <span className="font-mono font-bold text-white">{r.status === 'escaped' ? 100 : pct}%</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Analítica pedagógica */}
+          <aside className="lg:col-span-4 rounded-2xl bg-slate-900 border border-white/10 p-5 space-y-3">
+            <h2 className="text-sm font-black text-white flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-sky-400" />
+              <span>Analítica Pedagógica (Dónde fallan más)</span>
+            </h2>
+
+            {challengeStats.length === 0 ? (
+              <p className="text-xs text-slate-400 py-4">
+                Cuando los equipos empiecen a resolver retos, aquí verás la tasa de fallos de cada pregunta/enigma para repasar en clase.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {challengeStats.map((st) => {
+                  const failRate = st.attempts > 0 ? Math.round((st.fails / st.attempts) * 100) : 0;
+                  return (
+                    <div key={st.hotspot.id} className="p-3 rounded-xl bg-slate-950/70 border border-white/10 space-y-1 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-white truncate">{st.hotspot.title}</span>
+                        <span className={`font-mono font-black ${failRate >= 50 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                          {failRate}% fallos
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        {st.attempts} intentos · {st.fails} fallos
+                        {st.shortcuts > 0 ? ` · ⚡ ${st.shortcuts} atajo` : ''}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </aside>
+        </div>
+      </main>
+
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-black shadow-xl animate-fade-in">
+          ✓ {toast}
+        </div>
+      )}
+    </div>
+  );
+}

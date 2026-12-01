@@ -772,6 +772,34 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
           </div>
         )}
 
+        {/* Barra de Misión Colaborativa (cuando collab_mode !== 'none') */}
+        {room.collab_mode !== 'none' && session && (
+          <div className="p-3.5 rounded-2xl bg-fuchsia-500/10 border border-fuchsia-400/35 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-black text-fuchsia-300">🤝 Misión Colaborativa</span>
+              {run?.assigned_role_key && (
+                <span className="px-2 py-0.5 rounded-full bg-fuchsia-500/25 text-fuchsia-100 font-bold">
+                  Tu rama: {run.assigned_role_key}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              {Object.entries(session.collab_state?.fragments || {}).length === 0 ? (
+                <span className="text-[11px] opacity-75">Aún no se ha descubierto ningún fragmento compartido</span>
+              ) : (
+                Object.entries(session.collab_state?.fragments || {}).map(([k, f]) => (
+                  <span
+                    key={k}
+                    className="px-2.5 py-0.5 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-mono font-black"
+                  >
+                    {f.label || k}: {room.collab_config?.reveal_fragments_globally ? f.value : '✓ Descubierto'}
+                  </span>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Pantalla de Victoria */}
         {run?.status === 'escaped' ? (
           <div className={`rounded-3xl border p-8 text-center space-y-5 shadow-2xl ${skinMeta.panelBg} ${skinMeta.panelBorder}`}>
