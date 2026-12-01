@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import confetti from 'canvas-confetti';
 import {
   ArrowLeft,
@@ -48,6 +48,7 @@ function formatClock(totalSeconds: number): string {
 
 export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
   const { pin, roomId: previewRoomId } = useParams<{ pin?: string; roomId?: string }>();
+  const [searchParams] = useSearchParams();
   const isTeacherPreview = Boolean(previewRoomId);
   const isLocalPlay = isDemo || isTeacherPreview;
   const cleanPin = (pin || '').trim().toUpperCase();
@@ -59,7 +60,9 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
   );
 
   // Join form (for real PIN sessions)
-  const [teamName, setTeamName] = useState(() => localStorage.getItem('magrana_escape_team') || '');
+  const [teamName, setTeamName] = useState(
+    () => searchParams.get('guest_name')?.trim() || localStorage.getItem('magrana_escape_team') || ''
+  );
   const [partnerName, setPartnerName] = useState('');
   const [joined, setJoined] = useState(isDemo);
   const [joining, setJoining] = useState(false);
