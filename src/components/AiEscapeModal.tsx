@@ -105,7 +105,7 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
 }
 
 FORMATOS EXACTOS SEGÚN challenge_type (ÚSALOS TAL CUAL):
-- "quiz" (test): public_config: { "prompt": "Responde para desbloquear", "questions": [{ "text": "¿Pregunta?", "options": ["Opción A", "Opción B", "Opción C"] }] }, solution_config: { "correct_indices": [0] }
+- "quiz" (test, 4 opciones por pregunta y varía la posición correcta 0/1/2/3 en correct_indices para que no sea siempre la primera): public_config: { "prompt": "Responde para desbloquear", "questions": [{ "id": "q1", "question": "¿Pregunta?", "options": ["Opción A", "Opción B", "Opción C", "Opción D"] }] }, solution_config: { "correct_indices": [2] }
 - "numeric" (candado numérico): public_config: { "prompt": "...", "digits": 4 }, solution_config: { "code": "4827" }
 - "word" (contraseña/palabra): public_config: { "prompt": "..." }, solution_config: { "accepted_words": ["mitocondria", "mitocondrias"] }
 - "sequence" (direccional): public_config: { "prompt": "...", "sequence_mode": "directions", "sequence_length": 4 }, solution_config: { "sequence": ["U","R","D","L"] }
@@ -275,15 +275,17 @@ FORMATOS EXACTOS SEGÚN challenge_type (ÚSALOS TAL CUAL):
           if (!Array.isArray(pubCfg.questions) && Array.isArray(pubCfg.options)) {
             pubCfg.questions = [
               {
-                text: String(pubCfg.question || pubCfg.prompt || hs.title || 'Pregunta'),
+                id: 'q1',
+                question: String(pubCfg.question || pubCfg.prompt || hs.title || 'Pregunta'),
                 options: pubCfg.options.map(String),
               },
             ];
           }
           if (Array.isArray(pubCfg.questions)) {
-            pubCfg.questions = pubCfg.questions.map((q: any) => ({
-              text: String(q?.text || q?.question || q?.prompt || 'Pregunta'),
-              options: Array.isArray(q?.options) ? q.options.map(String) : ['Opción A', 'Opción B', 'Opción C'],
+            pubCfg.questions = pubCfg.questions.map((q: any, qIdx: number) => ({
+              id: String(q?.id || `q${qIdx + 1}`),
+              question: String(q?.question || q?.text || q?.prompt || `Pregunta ${qIdx + 1}`),
+              options: Array.isArray(q?.options) ? q.options.map(String) : ['Opción A', 'Opción B', 'Opción C', 'Opción D'],
             }));
           }
           if (!Array.isArray(solCfg.correct_indices)) {

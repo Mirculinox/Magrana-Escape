@@ -1159,33 +1159,92 @@ export default function RoomEditor() {
 
                         {cType === 'quiz' && (() => {
                           const questions = activeHotspot.public_config?.questions?.length
-                            ? activeHotspot.public_config.questions
-                            : [{ text: 'Pregunta 1', options: ['Opción A', 'Opción B', 'Opción C'] }];
+                            ? activeHotspot.public_config.questions.map((q: any, i: number) => ({
+                                id: q.id || `q_${i + 1}`,
+                                question: q.question || q.text || `Pregunta ${i + 1}`,
+                                options: Array.isArray(q.options) && q.options.length > 0
+                                  ? q.options
+                                  : ['Opción A', 'Opción B', 'Opción C', 'Opción D'],
+                              }))
+                            : [{ id: 'q_1', question: 'Pregunta 1', options: ['Opción A', 'Opción B', 'Opción C', 'Opción D'] }];
                           const correctIndices: number[] = Array.isArray(sc.correct_indices)
                             ? sc.correct_indices.map(Number)
                             : [Number(sc.correct_index ?? 0)];
 
+                          const saveQuiz = (
+                            nextQs: Array<{ id: string; question: string; options: string[] }>,
+                            nextCorrect?: number[]
+                          ) => {
+                            updateHotspot(activeHotspot.id, {
+                              challenge_type: 'quiz',
+                              public_config: { ...(activeHotspot.public_config || {}), questions: nextQs },
+                            });
+                            if (nextCorrect) {
+                              updateSecret(activeHotspot.id, {
+                                solution_config: { ...sc, correct_indices: nextCorrect },
+                              });
+                            }
+                          };
+
                           return (
                             <div className="space-y-2.5">
-                              <span className="font-bold text-emerald-300 block">
-                                📝 Preguntas tipo test (marca la opción correcta):
-                              </span>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-emerald-300">
+                                  📝 Preguntas tipo test (marca la correcta):
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nextQs = [
+                                      ...questions,
+                                      {
+                                        id: `q_${Date.now()}`,
+                                        question: `Pregunta ${questions.length + 1}`,
+                                        options: ['Opción A', 'Opción B', 'Opción C', 'Opción D'],
+                                      },
+                                    ];
+                                    const nextCorrect = [...questions.map((_, i) => correctIndices[i] ?? 0), 0];
+                                    saveQuiz(nextQs, nextCorrect);
+                                  }}
+                                  className="px-2 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[10px] font-bold cursor-pointer"
+                                >
+                                  + Pregunta
+                                </button>
+                              </div>
+
                               {questions.map((q, qIdx) => (
-                                <div key={qIdx} className="p-2 rounded-lg bg-slate-900/70 border border-white/10 space-y-1.5">
-                                  <input
-                                    type="text"
-                                    value={q.text}
-                                    onChange={(e) => {
-                                      const nextQs = questions.map((item, idx) =>
-                                        idx === qIdx ? { ...item, text: e.target.value } : item
-                                      );
-                                      updateHotspot(activeHotspot.id, {
-                                        public_config: { ...(activeHotspot.public_config || {}), questions: nextQs },
-                                      });
-                                    }}
-                                    placeholder={`Enunciado pregunta ${qIdx + 1}`}
-                                    className="w-full px-2 py-1 rounded bg-slate-950 border border-white/15 text-white font-bold text-xs"
-                                  />
+                                <div key={q.id || qIdx} className="p-2 rounded-lg bg-slate-900/70 border border-white/10 space-y-1.5">
+                                  <div className="flex items-center gap-1.5">
+                                    <input
+                                      type="text"
+                                      value={q.question}
+                                      onChange={(e) => {
+                                        const nextQs = questions.map((item, idx) =>
+                                          idx === qIdx ? { ...item, question: e.target.value } : item
+                                        );
+                                        saveQuiz(nextQs);
+                                      }}
+                                      placeholder={`Enunciado pregunta ${qIdx + 1}`}
+                                      className="flex-1 px-2 py-1 rounded bg-slate-950 border border-white/15 text-white font-bold text-xs"
+                                    />
+                                    {questions.length > 1 && (
+                                      <button
+                                        type="button"
+                                        title="Eliminar pregunta"
+                                        onClick={() => {
+                                          const nextQs = questions.filter((_, idx) => idx !== qIdx);
+                                          const nextCorrect = questions
+                                            .map((_, i) => correctIndices[i] ?? 0)
+                                            .filter((_, idx) => idx !== qIdx);
+                                          saveQuiz(nextQs, nextCorrect);
+                                        }}
+                                        className="px-1.5 py-1 rounded bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 text-[10px] font-bold cursor-pointer"
+                                      >
+                                        ✕
+                                      </button>
+                                    )}
+                                  </div>
+
                                   {(q.options || []).map((opt, optIdx) => (
                                     <div key={optIdx} className="flex items-center gap-1.5">
                                       <input
@@ -1217,16 +1276,57 @@ export default function RoomEditor() {
                                                 }
                                               : item
                                           );
-                                          updateHotspot(activeHotspot.id, {
-                                            public_config: { ...(activeHotspot.public_config || {}), questions: nextQs },
-                                          });
+                                          saveQuiz(nextQs);
                                         }}
                                         className="flex-1 px-2 py-1 rounded bg-slate-950 border border-white/15 text-white text-xs"
                                       />
+                                      {(q.options || []).length > 2 && (
+                                        <button
+                                          type="button"
+                                          title="Quitar opción"
+                                          onClick={() => {
+                                            const nextQs = questions.map((item, idx) =>
+                                              idx === qIdx
+                                                ? { ...item, options: item.options.filter((_, oi) => oi !== optIdx) }
+                                                : item
+                                            );
+                                            const nextCorrect = questions.map((_, idx) => {
+                                              const cur = correctIndices[idx] ?? 0;
+                                              if (idx !== qIdx) return cur;
+                                              if (cur === optIdx) return 0;
+                                              return cur > optIdx ? cur - 1 : cur;
+                                            });
+                                            saveQuiz(nextQs, nextCorrect);
+                                          }}
+                                          className="px-1.5 py-0.5 rounded bg-white/5 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 text-[10px] cursor-pointer"
+                                        >
+                                          ✕
+                                        </button>
+                                      )}
                                     </div>
                                   ))}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const nextLetter = String.fromCharCode(65 + (q.options?.length || 0));
+                                      const nextQs = questions.map((item, idx) =>
+                                        idx === qIdx
+                                          ? { ...item, options: [...(item.options || []), `Opción ${nextLetter}`] }
+                                          : item
+                                      );
+                                      saveQuiz(nextQs);
+                                    }}
+                                    className="text-[10px] font-bold text-amber-300 hover:text-amber-200 cursor-pointer"
+                                  >
+                                    + Añadir opción
+                                  </button>
                                 </div>
                               ))}
+
+                              <span className="text-[10px] text-slate-400 block">
+                                🔀 Al jugar, el orden de las opciones se baraja automáticamente para cada alumno.
+                              </span>
                             </div>
                           );
                         })()}
