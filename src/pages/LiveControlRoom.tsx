@@ -320,12 +320,12 @@ export default function LiveControlRoom() {
 
   return (
     <div className="min-h-screen mosaic-geometric-bg text-slate-100 pb-14">
-      <header className="sticky top-0 z-30 border-b border-[#D7CFE8] dark:border-slate-800 bg-white/90 dark:bg-slate-900/95 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#E2DCCB] dark:border-slate-800 bg-white/90 dark:bg-slate-900/95 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link
               to="/teacher"
-              className="p-2 rounded-xl border border-[#D7CFE8] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EAE4F5] dark:hover:bg-slate-700 text-slate-700 dark:text-white transition"
+              className="p-2 rounded-xl border border-[#E2DCCB] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EFECE1] dark:hover:bg-slate-700 text-slate-700 dark:text-white transition"
             >
               <ArrowLeft className="w-4 h-4" />
             </Link>
@@ -342,7 +342,7 @@ export default function LiveControlRoom() {
                       setTimeout(() => setCopiedPin(false), 2000);
                     }
                   }}
-                  className="px-2.5 py-0.5 rounded-lg bg-[#6D28D9]/10 dark:bg-amber-500/20 border border-[#6D28D9]/30 dark:border-amber-400/40 text-[#6D28D9] dark:text-amber-300 font-mono text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                  className="px-2.5 py-0.5 rounded-lg bg-[#A16207]/10 dark:bg-amber-500/20 border border-[#A16207]/30 dark:border-amber-400/40 text-[#A16207] dark:text-amber-300 font-mono text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
                   title="Copiar enlace directo para alumnos"
                 >
                   <span>PIN: {session.pin_code}</span>
@@ -382,7 +382,7 @@ export default function LiveControlRoom() {
                   '+5 minutos añadidos a toda la clase'
                 )
               }
-              className="px-3 py-1.5 rounded-xl bg-[#6D28D9]/15 hover:bg-[#6D28D9]/25 border border-[#6D28D9]/35 text-[#6D28D9] dark:text-violet-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-[#A16207]/15 hover:bg-[#A16207]/25 border border-[#A16207]/35 text-[#A16207] dark:text-yellow-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
             >
               <Clock className="w-3.5 h-3.5" />
               <span>+5 min</span>

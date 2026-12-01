@@ -294,7 +294,7 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <Sparkles className="w-5 h-5 text-[#6D28D9] dark:text-violet-400" />
+            <Sparkles className="w-5 h-5 text-[#A16207] dark:text-yellow-400" />
             <div>
               <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">Asistente IA · Crear Escape Room</h2>
               <p className="text-xs text-slate-600 dark:text-slate-300">
@@ -305,7 +305,7 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl bg-[#EAE4F5] dark:bg-slate-800 hover:bg-[#D7CFE8] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer"
+            className="p-1.5 rounded-xl bg-[#EFECE1] dark:bg-slate-800 hover:bg-[#E2DCCB] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -317,8 +317,8 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
             onClick={() => setStep('prompt')}
             className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
               step === 'prompt'
-                ? 'bg-[#6D28D9] text-white shadow-sm'
-                : 'bg-[#EAE4F5] dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                ? 'bg-[#A16207] text-white shadow-sm'
+                : 'bg-[#EFECE1] dark:bg-slate-800 text-slate-700 dark:text-slate-300'
             }`}
           >
             1. Configurar y copiar Prompt
@@ -329,7 +329,7 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
             className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
               step === 'import'
                 ? 'bg-[#15803D] text-white shadow-sm'
-                : 'bg-[#EAE4F5] dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                : 'bg-[#EFECE1] dark:bg-slate-800 text-slate-700 dark:text-slate-300'
             }`}
           >
             2. Pegar JSON e Importar
@@ -406,7 +406,7 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
                   type="checkbox"
                   checked={includeDarkRoom}
                   onChange={(e) => setIncludeDarkRoom(e.target.checked)}
-                  className="w-4 h-4 accent-[#6D28D9]"
+                  className="w-4 h-4 accent-[#A16207]"
                 />
                 <span>🔦 Incluir sala a oscuras con linterna</span>
               </label>
@@ -415,7 +415,7 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
                   type="checkbox"
                   checked={includeMinigames}
                   onChange={(e) => setIncludeMinigames(e.target.checked)}
-                  className="w-4 h-4 accent-[#6D28D9]"
+                  className="w-4 h-4 accent-[#A16207]"
                 />
                 <span>🕹️ Incluir minijuegos arcade (dinosaurio, cables…)</span>
               </label>
@@ -424,7 +424,7 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
                   type="checkbox"
                   checked={isCollaborative}
                   onChange={(e) => setIsCollaborative(e.target.checked)}
-                  className="w-4 h-4 accent-[#6D28D9]"
+                  className="w-4 h-4 accent-[#A16207]"
                 />
                 <span>🤝 Modo colaborativo por equipos/ramas</span>
               </label>
@@ -445,7 +445,7 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
               <button
                 type="button"
                 onClick={handleCopyPrompt}
-                className="px-5 py-2.5 rounded-xl bg-[#6D28D9] hover:bg-[#5B21B6] text-white font-bold text-xs inline-flex items-center gap-2 cursor-pointer shadow-sm"
+                className="px-5 py-2.5 rounded-xl bg-[#A16207] hover:bg-[#854D0E] text-white font-bold text-xs inline-flex items-center gap-2 cursor-pointer shadow-sm"
               >
                 {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                 <span>{copied ? '¡Prompt copiado! Pégalo en Gemini o ChatGPT' : 'Copiar Prompt para IA'}</span>
@@ -453,7 +453,7 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
               <button
                 type="button"
                 onClick={() => setStep('import')}
-                className="px-4 py-2.5 rounded-xl border border-[#D7CFE8] dark:border-slate-700 bg-[#EAE4F5]/70 dark:bg-slate-800 hover:bg-[#EAE4F5] dark:hover:bg-slate-700 text-slate-800 dark:text-white font-bold text-xs cursor-pointer"
+                className="px-4 py-2.5 rounded-xl border border-[#E2DCCB] dark:border-slate-700 bg-[#EFECE1]/70 dark:bg-slate-800 hover:bg-[#EFECE1] dark:hover:bg-slate-700 text-slate-800 dark:text-white font-bold text-xs cursor-pointer"
               >
                 Ya tengo el JSON → Importar
               </button>
@@ -477,7 +477,7 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
               <button
                 type="button"
                 onClick={() => setStep('prompt')}
-                className="px-4 py-2 rounded-xl border border-[#D7CFE8] dark:border-slate-700 bg-[#EAE4F5]/70 dark:bg-slate-800 text-slate-800 dark:text-white text-xs font-bold cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-[#E2DCCB] dark:border-slate-700 bg-[#EFECE1]/70 dark:bg-slate-800 text-slate-800 dark:text-white text-xs font-bold cursor-pointer"
               >
                 ← Volver al prompt
               </button>
