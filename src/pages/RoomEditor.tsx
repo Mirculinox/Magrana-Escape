@@ -1157,47 +1157,79 @@ export default function RoomEditor() {
                           </label>
                         )}
 
-                        {cType === 'quiz' && (
-                          <div className="space-y-2">
-                            <span className="font-bold text-emerald-300 block">📝 Opciones del test (marca la correcta):</span>
-                            {((activeHotspot.public_config?.options as string[]) || ['Opción A', 'Opción B', 'Opción C']).map(
-                              (opt, idx) => (
-                                <div key={idx} className="flex items-center gap-1.5">
-                                  <input
-                                    type="radio"
-                                    name={`quiz-correct-${activeHotspot.id}`}
-                                    checked={Number(sc.correct_index ?? 0) === idx}
-                                    onChange={() =>
-                                      updateSecret(activeHotspot.id, {
-                                        solution_config: { ...sc, correct_index: idx },
-                                      })
-                                    }
-                                    className="accent-emerald-400 cursor-pointer"
-                                    title="Marcar como respuesta correcta"
-                                  />
+                        {cType === 'quiz' && (() => {
+                          const questions = activeHotspot.public_config?.questions?.length
+                            ? activeHotspot.public_config.questions
+                            : [{ text: 'Pregunta 1', options: ['Opción A', 'Opción B', 'Opción C'] }];
+                          const correctIndices: number[] = Array.isArray(sc.correct_indices)
+                            ? sc.correct_indices.map(Number)
+                            : [Number(sc.correct_index ?? 0)];
+
+                          return (
+                            <div className="space-y-2.5">
+                              <span className="font-bold text-emerald-300 block">
+                                📝 Preguntas tipo test (marca la opción correcta):
+                              </span>
+                              {questions.map((q, qIdx) => (
+                                <div key={qIdx} className="p-2 rounded-lg bg-slate-900/70 border border-white/10 space-y-1.5">
                                   <input
                                     type="text"
-                                    value={opt}
+                                    value={q.text}
                                     onChange={(e) => {
-                                      const next = [
-                                        ...((activeHotspot.public_config?.options as string[]) || [
-                                          'Opción A',
-                                          'Opción B',
-                                          'Opción C',
-                                        ]),
-                                      ];
-                                      next[idx] = e.target.value;
+                                      const nextQs = questions.map((item, idx) =>
+                                        idx === qIdx ? { ...item, text: e.target.value } : item
+                                      );
                                       updateHotspot(activeHotspot.id, {
-                                        public_config: { ...(activeHotspot.public_config || {}), options: next },
+                                        public_config: { ...(activeHotspot.public_config || {}), questions: nextQs },
                                       });
                                     }}
-                                    className="flex-1 px-2 py-1 rounded-lg bg-slate-900 border border-white/15 text-white text-xs"
+                                    placeholder={`Enunciado pregunta ${qIdx + 1}`}
+                                    className="w-full px-2 py-1 rounded bg-slate-950 border border-white/15 text-white font-bold text-xs"
                                   />
+                                  {(q.options || []).map((opt, optIdx) => (
+                                    <div key={optIdx} className="flex items-center gap-1.5">
+                                      <input
+                                        type="radio"
+                                        name={`quiz-correct-${activeHotspot.id}-${qIdx}`}
+                                        checked={(correctIndices[qIdx] ?? 0) === optIdx}
+                                        onChange={() => {
+                                          const nextIdx = questions.map((_, idx) =>
+                                            idx === qIdx ? optIdx : (correctIndices[idx] ?? 0)
+                                          );
+                                          updateSecret(activeHotspot.id, {
+                                            solution_config: { ...sc, correct_indices: nextIdx },
+                                          });
+                                        }}
+                                        className="accent-emerald-400 cursor-pointer"
+                                        title="Marcar como respuesta correcta"
+                                      />
+                                      <input
+                                        type="text"
+                                        value={opt}
+                                        onChange={(e) => {
+                                          const nextQs = questions.map((item, idx) =>
+                                            idx === qIdx
+                                              ? {
+                                                  ...item,
+                                                  options: item.options.map((o, oi) =>
+                                                    oi === optIdx ? e.target.value : o
+                                                  ),
+                                                }
+                                              : item
+                                          );
+                                          updateHotspot(activeHotspot.id, {
+                                            public_config: { ...(activeHotspot.public_config || {}), questions: nextQs },
+                                          });
+                                        }}
+                                        className="flex-1 px-2 py-1 rounded bg-slate-950 border border-white/15 text-white text-xs"
+                                      />
+                                    </div>
+                                  ))}
                                 </div>
-                              )
-                            )}
-                          </div>
-                        )}
+                              ))}
+                            </div>
+                          );
+                        })()}
 
                         {cType === 'item' && (
                           <label className="block space-y-1">
