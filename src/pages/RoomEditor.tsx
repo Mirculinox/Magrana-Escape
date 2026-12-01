@@ -294,7 +294,7 @@ export default function RoomEditor() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 text-sm">
+      <div className="min-h-screen mosaic-geometric-bg flex items-center justify-center text-slate-600 dark:text-slate-300 text-sm">
         Cargando editor de Escape Room...
       </div>
     );
@@ -302,7 +302,7 @@ export default function RoomEditor() {
 
   if (!room) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 text-slate-300">
+      <div className="min-h-screen mosaic-geometric-bg flex items-center justify-center p-4 text-slate-700 dark:text-slate-300">
         Escape Room no encontrado.
       </div>
     );
@@ -314,20 +314,23 @@ export default function RoomEditor() {
   const warnCount = validation.issues.filter((i) => i.level === 'warning').length;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 pb-14">
+    <div className="min-h-screen mosaic-geometric-bg text-slate-100 pb-14">
       {/* Cabecera */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-slate-900/95 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#D8CEBF] dark:border-slate-800 bg-white/90 dark:bg-slate-900/95 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <Link to="/teacher" className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white">
+            <Link
+              to="/teacher"
+              className="p-2 rounded-xl border border-[#D8CEBF] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EAE2D8] dark:hover:bg-slate-700 text-slate-700 dark:text-white transition"
+            >
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span>{skinMeta.icon}</span>
-                <h1 className="text-sm sm:text-base font-black text-white truncate">{room.title}</h1>
+                <h1 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">{room.title}</h1>
               </div>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 {scenes.length} escenas · {hotspots.length} hotspots · {room.grading_mode === 'graded' ? 'Evaluado' : 'Lúdico'}
               </p>
             </div>
@@ -337,12 +340,12 @@ export default function RoomEditor() {
             <button
               type="button"
               onClick={() => setTab('validator')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 border cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border cursor-pointer ${
                 errCount > 0
-                  ? 'bg-rose-500/15 border-rose-400/40 text-rose-300'
+                  ? 'bg-rose-500/10 border-rose-500/40 text-rose-700 dark:text-rose-300'
                   : warnCount > 0
-                  ? 'bg-amber-500/15 border-amber-400/40 text-amber-300'
-                  : 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                  ? 'bg-amber-500/10 border-amber-500/40 text-amber-700 dark:text-amber-300'
+                  : 'bg-[#15803D]/10 border-[#15803D]/35 text-[#15803D] dark:text-emerald-300'
               }`}
             >
               {errCount > 0 ? <AlertTriangle className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
@@ -351,18 +354,22 @@ export default function RoomEditor() {
               </span>
             </button>
 
-            <div className="inline-flex rounded-xl bg-slate-800 p-0.5 text-xs font-bold">
+            <div className="inline-flex rounded-xl bg-[#EAE2D8] dark:bg-slate-800 p-0.5 text-xs font-bold border border-[#D8CEBF] dark:border-slate-700">
               <button
                 type="button"
                 onClick={() => setTab('scenes')}
-                className={`px-3 py-1.5 rounded-lg cursor-pointer ${tab === 'scenes' ? 'bg-amber-500 text-slate-950' : 'text-slate-300'}`}
+                className={`px-3 py-1.5 rounded-lg cursor-pointer transition ${
+                  tab === 'scenes' ? 'bg-[#9F1239] text-white shadow-sm' : 'text-slate-700 dark:text-slate-300'
+                }`}
               >
                 🗺️ Escenas
               </button>
               <button
                 type="button"
                 onClick={() => setTab('settings')}
-                className={`px-3 py-1.5 rounded-lg cursor-pointer ${tab === 'settings' ? 'bg-amber-500 text-slate-950' : 'text-slate-300'}`}
+                className={`px-3 py-1.5 rounded-lg cursor-pointer transition ${
+                  tab === 'settings' ? 'bg-[#9F1239] text-white shadow-sm' : 'text-slate-700 dark:text-slate-300'
+                }`}
               >
                 ⚙️ Ajustes
               </button>
@@ -370,7 +377,7 @@ export default function RoomEditor() {
 
             <Link
               to={`/preview/${room.id}`}
-              className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black inline-flex items-center gap-1.5"
+              className="px-3.5 py-1.5 rounded-xl bg-[#0F766E] hover:bg-[#0D9488] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
             >
               <Gamepad2 className="w-3.5 h-3.5" />
               <span>Probar</span>

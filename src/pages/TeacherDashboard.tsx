@@ -7,10 +7,12 @@ import {
   Gamepad2,
   Globe,
   LogOut,
+  Moon,
   Plus,
   Radio,
   Rocket,
   Sparkles,
+  Sun,
   Trash2,
   X,
 } from 'lucide-react';
@@ -28,7 +30,7 @@ function generatePin(): string {
 }
 
 export default function TeacherDashboard() {
-  const { user, isLoading, signInWithEmail, logout } = useAuth();
+  const { user, isLoading, theme, toggleTheme, signInWithEmail, logout } = useAuth();
   const navigate = useNavigate();
 
   const [tab, setTab] = useState<'mine' | 'community'>('mine');
@@ -178,7 +180,7 @@ export default function TeacherDashboard() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 text-sm">
+      <div className="min-h-screen mosaic-geometric-bg flex items-center justify-center text-slate-600 dark:text-slate-300 text-sm font-medium">
         Comprobando sesión docente...
       </div>
     );
@@ -186,7 +188,7 @@ export default function TeacherDashboard() {
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
+      <div className="min-h-screen mosaic-geometric-bg flex items-center justify-center p-4">
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -194,15 +196,15 @@ export default function TeacherDashboard() {
             const err = await signInWithEmail(email, password);
             if (err) setLoginErr(err);
           }}
-          className="max-w-md w-full rounded-3xl bg-slate-900 border border-white/15 p-7 space-y-4 shadow-2xl"
+          className="magrana-card max-w-md w-full rounded-3xl p-7 space-y-4 shadow-xl"
         >
-          <div className="text-center space-y-1">
-            <img src="/logo_new.jpg" alt="Magrana" className="w-12 h-12 rounded-xl mx-auto" />
-            <h1 className="text-xl font-black text-white">Magrana Escape · Docentes</h1>
-            <p className="text-xs text-slate-400">Inicia sesión con tu cuenta de Magrana EDU</p>
+          <div className="text-center space-y-1.5">
+            <img src="/logo_new.jpg" alt="Magrana" className="w-12 h-12 rounded-xl mx-auto border border-[#D8CEBF] dark:border-slate-700" />
+            <h1 className="text-xl font-extrabold text-slate-900 dark:text-white">Magrana Escape · Docentes</h1>
+            <p className="text-xs text-slate-600 dark:text-slate-300">Inicia sesión con tu cuenta de Magrana EDU</p>
           </div>
           {loginErr && (
-            <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-400/40 text-rose-200 text-xs font-bold">
+            <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-200 text-xs font-bold">
               {loginErr}
             </div>
           )}
@@ -212,7 +214,7 @@ export default function TeacherDashboard() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="Correo docente"
-            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-white/15 text-sm text-white"
+            className="magrana-input w-full px-3.5 py-2.5 rounded-xl text-sm"
           />
           <input
             type="password"
@@ -220,16 +222,16 @@ export default function TeacherDashboard() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Contraseña"
-            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-white/15 text-sm text-white"
+            className="magrana-input w-full px-3.5 py-2.5 rounded-xl text-sm"
           />
           <button
             type="submit"
-            className="w-full py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm cursor-pointer"
+            className="w-full py-3 rounded-2xl bg-[#9F1239] hover:bg-[#881337] text-white font-bold text-sm cursor-pointer transition shadow-sm"
           >
             Entrar al Panel Docente
           </button>
           <div className="text-center">
-            <Link to="/" className="text-xs text-slate-400 hover:text-white">
+            <Link to="/" className="text-xs text-slate-500 dark:text-slate-400 hover:text-[#9F1239] dark:hover:text-rose-300">
               ← Volver a inicio
             </Link>
           </div>
@@ -239,32 +241,50 @@ export default function TeacherDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 pb-14">
-      <header className="border-b border-white/10 bg-slate-900/90 backdrop-blur-md">
-        <div className="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+    <div className="min-h-screen mosaic-geometric-bg text-slate-900 dark:text-slate-100 pb-14">
+      <header className="sticky top-0 z-30 border-b border-[#D8CEBF] dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
+        <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <Link to="/" className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white">
+            <Link
+              to="/"
+              className="p-2 rounded-xl border border-[#D8CEBF] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EAE2D8] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition"
+            >
               <ArrowLeft className="w-4 h-4" />
             </Link>
+            <img
+              src="/logo_new.jpg"
+              alt="Magrana"
+              className="w-9 h-9 rounded-xl object-contain border border-[#D8CEBF] dark:border-slate-700 hidden sm:block"
+            />
             <div>
-              <h1 className="text-base font-black text-white">Panel Docente · Magrana Escape</h1>
-              <p className="text-[11px] text-slate-400">{user.name}</p>
+              <h1 className="text-base font-extrabold text-slate-900 dark:text-white">
+                Panel Docente · <span className="text-[#9F1239] dark:text-rose-400">Magrana Escape</span>
+              </h1>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">{user.name}</p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <div className="inline-flex rounded-xl bg-slate-800 p-0.5 text-xs font-bold">
+            <div className="inline-flex rounded-xl bg-[#EAE2D8] dark:bg-slate-800 p-0.5 text-xs font-bold border border-[#D8CEBF] dark:border-slate-700">
               <button
                 type="button"
                 onClick={() => setTab('mine')}
-                className={`px-3 py-1.5 rounded-lg cursor-pointer ${tab === 'mine' ? 'bg-amber-500 text-slate-950' : 'text-slate-300'}`}
+                className={`px-3 py-1.5 rounded-lg cursor-pointer transition ${
+                  tab === 'mine'
+                    ? 'bg-[#9F1239] text-white shadow-sm'
+                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
               >
                 Mis Escape Rooms ({rooms.length})
               </button>
               <button
                 type="button"
                 onClick={() => setTab('community')}
-                className={`px-3 py-1.5 rounded-lg inline-flex items-center gap-1 cursor-pointer ${tab === 'community' ? 'bg-amber-500 text-slate-950' : 'text-slate-300'}`}
+                className={`px-3 py-1.5 rounded-lg inline-flex items-center gap-1 cursor-pointer transition ${
+                  tab === 'community'
+                    ? 'bg-[#9F1239] text-white shadow-sm'
+                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
               >
                 <Globe className="w-3.5 h-3.5" />
                 <span>Comunidad</span>
@@ -274,7 +294,7 @@ export default function TeacherDashboard() {
             <button
               type="button"
               onClick={() => setShowAiModal(true)}
-              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-[#9F1239] hover:bg-[#881337] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm transition"
             >
               <Sparkles className="w-4 h-4" />
               <span>Crear con IA</span>
@@ -283,16 +303,24 @@ export default function TeacherDashboard() {
               type="button"
               disabled={creatingBlank}
               onClick={handleCreateBlank}
-              className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 rounded-xl border border-[#D8CEBF] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EAE2D8] dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition"
             >
               <Plus className="w-4 h-4" />
               <span>Desde cero</span>
             </button>
             <button
               type="button"
+              onClick={toggleTheme}
+              title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              className="p-2 rounded-xl border border-[#D8CEBF] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EAE2D8] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer transition"
+            >
+              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
               onClick={logout}
               title="Cerrar sesión"
-              className="p-2 rounded-xl bg-white/10 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 cursor-pointer"
+              className="p-2 rounded-xl border border-[#D8CEBF] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-500/20 text-slate-600 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-300 cursor-pointer transition"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -303,8 +331,8 @@ export default function TeacherDashboard() {
       <main className="max-w-6xl mx-auto px-4 pt-6 space-y-6">
         {/* Sesiones activas / recientes */}
         {tab === 'mine' && sessions.length > 0 && (
-          <section className="rounded-2xl bg-slate-900/90 border border-emerald-500/30 p-4 space-y-2.5">
-            <h2 className="text-xs font-black uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+          <section className="magrana-card rounded-2xl border-l-4 border-l-[#15803D] p-4 space-y-2.5">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#15803D] dark:text-emerald-400 flex items-center gap-1.5">
               <Radio className="w-3.5 h-3.5" />
               <span>Sesiones en Vivo y Recientes</span>
             </h2>
@@ -313,11 +341,17 @@ export default function TeacherDashboard() {
                 <Link
                   key={s.id}
                   to={`/session/${s.id}`}
-                  className="px-3.5 py-2 rounded-xl bg-slate-950 border border-white/10 hover:border-emerald-400/50 text-xs flex items-center gap-2 transition"
+                  className="px-3.5 py-2 rounded-xl bg-[#EAE2D8]/60 dark:bg-slate-900 border border-[#D8CEBF] dark:border-slate-700 hover:border-[#15803D] text-xs flex items-center gap-2 transition"
                 >
-                  <span className="font-mono font-black text-amber-300">{s.pin_code}</span>
-                  <span className="font-bold text-white">{s.title}</span>
-                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${s.status === 'finished' ? 'bg-slate-800 text-slate-400' : 'bg-emerald-500/20 text-emerald-300'}`}>
+                  <span className="font-mono font-extrabold text-[#9F1239] dark:text-amber-300">{s.pin_code}</span>
+                  <span className="font-bold text-slate-900 dark:text-white">{s.title}</span>
+                  <span
+                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                      s.status === 'finished'
+                        ? 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                        : 'bg-[#15803D]/15 text-[#15803D] dark:text-emerald-300'
+                    }`}
+                  >
                     {s.status === 'finished' ? 'Finalizada' : s.status === 'paused' ? 'Pausa' : 'En vivo'}
                   </span>
                 </Link>
@@ -328,26 +362,26 @@ export default function TeacherDashboard() {
 
         {tab === 'mine' ? (
           loadingRooms ? (
-            <div className="text-center py-16 text-xs text-slate-400">Cargando tus Escape Rooms...</div>
+            <div className="text-center py-16 text-xs text-slate-500 dark:text-slate-400">Cargando tus Escape Rooms...</div>
           ) : rooms.length === 0 ? (
-            <div className="rounded-3xl bg-slate-900/70 border border-dashed border-white/15 p-12 text-center space-y-4">
+            <div className="magrana-card rounded-3xl border-dashed p-12 text-center space-y-4">
               <div className="text-5xl">🔐</div>
-              <h2 className="text-lg font-black text-white">Aún no has creado ningún Escape Room</h2>
-              <p className="text-xs text-slate-400 max-w-md mx-auto">
+              <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">Aún no has creado ningún Escape Room</h2>
+              <p className="text-xs text-slate-600 dark:text-slate-300 max-w-md mx-auto">
                 Pulsa <strong>«Crear con IA»</strong>, pega tus apuntes y tu temática, y en minutos tendrás salas, oscuridad con linterna, minijuegos y enigmas listos para clase.
               </p>
               <div className="flex justify-center gap-2">
                 <button
                   type="button"
                   onClick={() => setShowAiModal(true)}
-                  className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-5 py-2.5 rounded-xl bg-[#9F1239] hover:bg-[#881337] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
                 >
                   <Sparkles className="w-4 h-4" />
                   <span>Crear con IA</span>
                 </button>
                 <Link
                   to="/demo"
-                  className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                  className="px-4 py-2.5 rounded-xl border border-[#D8CEBF] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EAE2D8] dark:hover:bg-slate-700 text-slate-800 dark:text-white text-xs font-bold inline-flex items-center gap-1.5"
                 >
                   <Gamepad2 className="w-4 h-4" />
                   <span>Ver Demo</span>
@@ -361,23 +395,25 @@ export default function TeacherDashboard() {
                 return (
                   <div
                     key={rm.id}
-                    className="rounded-2xl bg-slate-900 border border-white/10 p-5 flex flex-col justify-between gap-4"
+                    className="magrana-card rounded-2xl p-5 flex flex-col justify-between gap-4 hover:shadow-md transition"
                   >
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${sk.accentBadge}`}>
+                        <span className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${sk.accentBadge}`}>
                           {sk.icon} {sk.label}
                         </span>
-                        <span className="text-[10px] font-bold text-slate-400">
+                        <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                           {rm.time_limit_minutes > 0 ? `${rm.time_limit_minutes} min` : 'Sin límite'}
                         </span>
                       </div>
-                      <h3 className="text-base font-black text-white">{rm.title}</h3>
-                      {rm.subject && <div className="text-[11px] font-bold text-amber-300">{rm.subject}</div>}
-                      <p className="text-xs text-slate-400 line-clamp-2">{rm.description}</p>
+                      <h3 className="text-base font-extrabold text-slate-900 dark:text-white">{rm.title}</h3>
+                      {rm.subject && (
+                        <div className="text-[11px] font-bold text-[#9F1239] dark:text-rose-400">{rm.subject}</div>
+                      )}
+                      <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">{rm.description}</p>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-3 border-t border-white/10 flex-wrap">
+                    <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#D8CEBF]/70 dark:border-slate-700/80 flex-wrap">
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
@@ -386,21 +422,21 @@ export default function TeacherDashboard() {
                             setLaunchClassId('');
                             setLaunchEdukardId('');
                           }}
-                          className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black inline-flex items-center gap-1 cursor-pointer"
+                          className="px-3 py-1.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer shadow-sm"
                         >
                           <Rocket className="w-3.5 h-3.5" />
                           <span>Lanzar</span>
                         </button>
                         <Link
                           to={`/editor/${rm.id}`}
-                          className="px-2.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-xs font-extrabold inline-flex items-center gap-1"
+                          className="px-2.5 py-1.5 rounded-xl bg-[#9F1239]/10 hover:bg-[#9F1239]/20 text-[#9F1239] dark:bg-rose-500/20 dark:hover:bg-rose-500/30 dark:text-rose-300 text-xs font-bold inline-flex items-center gap-1"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                           <span>Editar</span>
                         </Link>
                         <Link
                           to={`/preview/${rm.id}`}
-                          className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200"
+                          className="p-1.5 rounded-xl border border-[#D8CEBF] dark:border-slate-700 bg-[#EAE2D8]/50 dark:bg-slate-800 hover:bg-[#EAE2D8] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200"
                           title="Probar como alumno"
                         >
                           <Gamepad2 className="w-3.5 h-3.5" />
@@ -409,7 +445,7 @@ export default function TeacherDashboard() {
                       <button
                         type="button"
                         onClick={() => handleDeleteRoom(rm)}
-                        className="p-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 cursor-pointer"
+                        className="p-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 cursor-pointer"
                         title="Eliminar"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -423,26 +459,26 @@ export default function TeacherDashboard() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {communityRooms.length === 0 ? (
-              <div className="col-span-full py-12 text-center text-xs text-slate-400">
+              <div className="col-span-full py-12 text-center text-xs text-slate-500 dark:text-slate-400">
                 Todavía no hay Escape Rooms públicos compartidos en la Comunidad.
               </div>
             ) : (
               communityRooms.map((rm) => {
                 const sk = getSkin(rm.theme_skin);
                 return (
-                  <div key={rm.id} className="rounded-2xl bg-slate-900 border border-white/10 p-5 flex flex-col justify-between gap-4">
+                  <div key={rm.id} className="magrana-card rounded-2xl p-5 flex flex-col justify-between gap-4">
                     <div className="space-y-2">
-                      <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${sk.accentBadge}`}>
+                      <span className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${sk.accentBadge}`}>
                         {sk.icon} {sk.label}
                       </span>
-                      <h3 className="text-base font-black text-white">{rm.title}</h3>
-                      <p className="text-xs text-slate-400 line-clamp-2">{rm.description}</p>
-                      <div className="text-[11px] text-slate-500">Por {rm.author_name || 'Docente'}</div>
+                      <h3 className="text-base font-extrabold text-slate-900 dark:text-white">{rm.title}</h3>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">{rm.description}</p>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">Por {rm.author_name || 'Docente'}</div>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleCloneCommunity(rm)}
-                      className="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="w-full py-2 rounded-xl bg-[#9F1239] hover:bg-[#881337] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>Clonar a mis Escape Rooms</span>
@@ -459,34 +495,34 @@ export default function TeacherDashboard() {
       {launchingRoom && (
         <div
           onClick={() => setLaunchingRoom(null)}
-          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <form
             onClick={(e) => e.stopPropagation()}
             onSubmit={handleLaunchSession}
-            className="max-w-md w-full rounded-3xl bg-slate-900 border border-emerald-500/40 p-6 space-y-4 shadow-2xl animate-fade-in"
+            className="magrana-modal max-w-md w-full rounded-3xl p-6 space-y-4 animate-fade-in"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-black text-white flex items-center gap-2">
-                <Rocket className="w-4 h-4 text-emerald-400" />
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                <Rocket className="w-4 h-4 text-[#15803D] dark:text-emerald-400" />
                 <span>Lanzar «{launchingRoom.title}»</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setLaunchingRoom(null)}
-                className="p-1 rounded-lg bg-white/10 text-slate-300 cursor-pointer"
+                className="p-1.5 rounded-lg bg-[#EAE2D8] dark:bg-slate-800 text-slate-700 dark:text-slate-300 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="space-y-3 text-xs">
-              <label className="block space-y-1 font-bold text-slate-300">
+              <label className="block space-y-1 font-bold text-slate-700 dark:text-slate-300">
                 <span>Vincular clase de Magrana Control (opcional)</span>
                 <select
                   value={launchClassId}
                   onChange={(e) => setLaunchClassId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white"
+                  className="magrana-input w-full px-3 py-2 rounded-xl"
                 >
                   <option value="">Sin vincular (acceso libre por PIN)</option>
                   {controlClasses.map((c) => (
@@ -497,12 +533,12 @@ export default function TeacherDashboard() {
                 </select>
               </label>
 
-              <label className="block space-y-1 font-bold text-slate-300">
+              <label className="block space-y-1 font-bold text-slate-700 dark:text-slate-300">
                 <span>Recompensar monedas en Magrana Edukard (opcional)</span>
                 <select
                   value={launchEdukardId}
                   onChange={(e) => setLaunchEdukardId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white"
+                  className="magrana-input w-full px-3 py-2 rounded-xl"
                 >
                   <option value="">Sin vincular a Edukard</option>
                   {edukardRooms.map((r) => (
@@ -517,7 +553,7 @@ export default function TeacherDashboard() {
             <button
               type="submit"
               disabled={launching}
-              className="w-full py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-sm cursor-pointer"
+              className="w-full py-3 rounded-2xl bg-[#15803D] hover:bg-[#166534] disabled:opacity-40 text-white font-bold text-sm cursor-pointer shadow-sm"
             >
               {launching ? 'Creando sesión...' : 'Generar PIN y abrir Sala de Mando →'}
             </button>

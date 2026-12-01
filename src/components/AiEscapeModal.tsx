@@ -281,18 +281,18 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="max-w-3xl w-full max-h-[90vh] overflow-y-auto rounded-3xl bg-slate-900 border border-amber-500/35 p-6 space-y-5 shadow-2xl animate-fade-in"
+        className="magrana-modal max-w-3xl w-full max-h-[90vh] overflow-y-auto rounded-3xl p-6 space-y-5 animate-fade-in"
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <Sparkles className="w-5 h-5 text-amber-400" />
+            <Sparkles className="w-5 h-5 text-[#9F1239] dark:text-rose-400" />
             <div>
-              <h2 className="text-lg font-black text-white">Asistente IA · Crear Escape Room</h2>
-              <p className="text-xs text-slate-400">
+              <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">Asistente IA · Crear Escape Room</h2>
+              <p className="text-xs text-slate-600 dark:text-slate-300">
                 Pega tus apuntes y tu historia → copia el prompt → pega el JSON generado y tendrás el Escape Room listo.
               </p>
             </div>
@@ -300,7 +300,7 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 cursor-pointer"
+            className="p-1.5 rounded-xl bg-[#EAE2D8] dark:bg-slate-800 hover:bg-[#D8CEBF] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -310,8 +310,10 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
           <button
             type="button"
             onClick={() => setStep('prompt')}
-            className={`px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${
-              step === 'prompt' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300'
+            className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
+              step === 'prompt'
+                ? 'bg-[#9F1239] text-white shadow-sm'
+                : 'bg-[#EAE2D8] dark:bg-slate-800 text-slate-700 dark:text-slate-300'
             }`}
           >
             1. Configurar y copiar Prompt
@@ -319,8 +321,10 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
           <button
             type="button"
             onClick={() => setStep('import')}
-            className={`px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${
-              step === 'import' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'
+            className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
+              step === 'import'
+                ? 'bg-[#15803D] text-white shadow-sm'
+                : 'bg-[#EAE2D8] dark:bg-slate-800 text-slate-700 dark:text-slate-300'
             }`}
           >
             2. Pegar JSON e Importar
@@ -330,35 +334,35 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
         {step === 'prompt' ? (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="space-y-1 text-xs font-bold text-slate-300">
+              <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-300">
                 <span>Temática / Historia deseada</span>
                 <input
                   type="text"
                   value={themeIdea}
                   onChange={(e) => setThemeIdea(e.target.value)}
                   placeholder="Ej. Un virus ha bloqueado el hospital y tenéis 45 min..."
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-xs text-white"
+                  className="magrana-input w-full px-3 py-2 rounded-xl text-xs"
                 />
               </label>
-              <label className="space-y-1 text-xs font-bold text-slate-300">
+              <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-300">
                 <span>Asignatura / Módulo</span>
                 <input
                   type="text"
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
                   placeholder="Ej. Redes Locales · 1.º SMR"
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-xs text-white"
+                  className="magrana-input w-full px-3 py-2 rounded-xl text-xs"
                 />
               </label>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <label className="space-y-1 text-xs font-bold text-slate-300">
+              <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-300">
                 <span>Piel visual</span>
                 <select
                   value={skin}
                   onChange={(e) => setSkin(e.target.value as ThemeSkin)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-xs text-white"
+                  className="magrana-input w-full px-3 py-2 rounded-xl text-xs"
                 >
                   {Object.values(THEME_SKINS).map((sk) => (
                     <option key={sk.id} value={sk.id}>
@@ -367,7 +371,7 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
                   ))}
                 </select>
               </label>
-              <label className="space-y-1 text-xs font-bold text-slate-300">
+              <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-300">
                 <span>Habitaciones principales</span>
                 <input
                   type="number"
@@ -375,10 +379,10 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
                   max={6}
                   value={sceneCount}
                   onChange={(e) => setSceneCount(Math.max(2, Math.min(6, Number(e.target.value) || 3)))}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-xs text-white font-bold"
+                  className="magrana-input w-full px-3 py-2 rounded-xl text-xs font-bold"
                 />
               </label>
-              <label className="space-y-1 text-xs font-bold text-slate-300">
+              <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-300">
                 <span>Duración (minutos)</span>
                 <input
                   type="number"
@@ -386,18 +390,18 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
                   max={120}
                   value={timeLimit}
                   onChange={(e) => setTimeLimit(Math.max(15, Number(e.target.value) || 45))}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-xs text-white font-bold"
+                  className="magrana-input w-full px-3 py-2 rounded-xl text-xs font-bold"
                 />
               </label>
             </div>
 
-            <div className="flex flex-wrap gap-4 text-xs font-bold text-slate-200">
+            <div className="flex flex-wrap gap-4 text-xs font-bold text-slate-700 dark:text-slate-200">
               <label className="inline-flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={includeDarkRoom}
                   onChange={(e) => setIncludeDarkRoom(e.target.checked)}
-                  className="w-4 h-4 accent-amber-500"
+                  className="w-4 h-4 accent-[#9F1239]"
                 />
                 <span>🔦 Incluir sala a oscuras con linterna</span>
               </label>
@@ -406,7 +410,7 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
                   type="checkbox"
                   checked={includeMinigames}
                   onChange={(e) => setIncludeMinigames(e.target.checked)}
-                  className="w-4 h-4 accent-amber-500"
+                  className="w-4 h-4 accent-[#9F1239]"
                 />
                 <span>🕹️ Incluir minijuegos arcade (dinosaurio, cables…)</span>
               </label>
@@ -415,20 +419,20 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
                   type="checkbox"
                   checked={isCollaborative}
                   onChange={(e) => setIsCollaborative(e.target.checked)}
-                  className="w-4 h-4 accent-amber-500"
+                  className="w-4 h-4 accent-[#9F1239]"
                 />
                 <span>🤝 Modo colaborativo por equipos/ramas</span>
               </label>
             </div>
 
-            <label className="block space-y-1 text-xs font-bold text-slate-300">
+            <label className="block space-y-1 text-xs font-bold text-slate-700 dark:text-slate-300">
               <span>Apuntes / Contenidos del temario</span>
               <textarea
                 rows={4}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Pega aquí el resumen del tema, conceptos clave, fórmulas o procesos que deben repasar..."
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-white/15 text-xs text-white"
+                className="magrana-input w-full px-3.5 py-2.5 rounded-xl text-xs"
               />
             </label>
 
@@ -436,7 +440,7 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
               <button
                 type="button"
                 onClick={handleCopyPrompt}
-                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center gap-2 cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-[#9F1239] hover:bg-[#881337] text-white font-bold text-xs inline-flex items-center gap-2 cursor-pointer shadow-sm"
               >
                 {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                 <span>{copied ? '¡Prompt copiado! Pégalo en Gemini o ChatGPT' : 'Copiar Prompt para IA'}</span>
@@ -444,7 +448,7 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
               <button
                 type="button"
                 onClick={() => setStep('import')}
-                className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs cursor-pointer"
+                className="px-4 py-2.5 rounded-xl border border-[#D8CEBF] dark:border-slate-700 bg-[#EAE2D8]/70 dark:bg-slate-800 hover:bg-[#EAE2D8] dark:hover:bg-slate-700 text-slate-800 dark:text-white font-bold text-xs cursor-pointer"
               >
                 Ya tengo el JSON → Importar
               </button>
@@ -457,10 +461,10 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
               value={jsonInput}
               onChange={(e) => setJsonInput(e.target.value)}
               placeholder='Pega aquí el JSON devuelto por la IA ({ "title": ..., "scenes": [...], "hotspots": [...] })'
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-white/15 font-mono text-xs text-emerald-200"
+              className="magrana-input w-full px-3.5 py-2.5 rounded-xl font-mono text-xs"
             />
             {importError && (
-              <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-400/40 text-rose-200 text-xs font-bold">
+              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-200 text-xs font-bold">
                 ⚠️ {importError}
               </div>
             )}
@@ -468,7 +472,7 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
               <button
                 type="button"
                 onClick={() => setStep('prompt')}
-                className="px-4 py-2 rounded-xl bg-white/10 text-white text-xs font-bold cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-[#D8CEBF] dark:border-slate-700 bg-[#EAE2D8]/70 dark:bg-slate-800 text-slate-800 dark:text-white text-xs font-bold cursor-pointer"
               >
                 ← Volver al prompt
               </button>
@@ -476,7 +480,7 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
                 type="button"
                 disabled={importing || !jsonInput.trim()}
                 onClick={handleImportJson}
-                className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-xs inline-flex items-center gap-2 cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] disabled:opacity-40 text-white font-bold text-xs inline-flex items-center gap-2 cursor-pointer shadow-sm"
               >
                 <Upload className="w-4 h-4" />
                 <span>{importing ? 'Importando...' : 'Importar Escape Room'}</span>

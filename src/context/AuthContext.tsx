@@ -11,6 +11,8 @@ interface AuthUser {
 interface AuthContextType {
   user: AuthUser | null;
   isLoading: boolean;
+  theme: 'light' | 'dark';
+  toggleTheme: () => void;
   signInWithEmail: (email: string, password: string) => Promise<string | null>;
   logout: () => Promise<void>;
 }
@@ -18,6 +20,8 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType>({
   user: null,
   isLoading: true,
+  theme: 'light',
+  toggleTheme: () => {},
   signInWithEmail: async () => null,
   logout: async () => {},
 });
@@ -25,6 +29,17 @@ const AuthContext = createContext<AuthContextType>({
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const saved = localStorage.getItem('magrana_escape_theme') || localStorage.getItem('magrana_theme');
+    return saved === 'dark' ? 'dark' : 'light';
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    localStorage.setItem('magrana_escape_theme', theme);
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
 
   useEffect(() => {
     if (window.parent !== window) {
@@ -32,6 +47,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const handleMessage = async (event: MessageEvent) => {
+      if (event.data?.type === 'MAGRANA_THEME') {
+        const nextTheme = event.data?.theme === 'dark' ? 'dark' : 'light';
+        setTheme(nextTheme);
+      }
       if (event.data?.type === 'MAGRANA_SSO_INIT' && event.data.session) {
         const { access_token, refresh_token, user: ssoUser } = event.data.session;
         try {
@@ -105,7 +124,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, signInWithEmail, logout }}>
+    <AuthContext.Provider value={{ user, isLoading, theme, toggleTheme, signInWithEmail, logout }}>
       {children}
     </AuthContext.Provider>
   );
