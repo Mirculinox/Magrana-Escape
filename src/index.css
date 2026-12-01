@@ -3,17 +3,17 @@
 
 :root {
   color-scheme: light;
-  --color-background: #FAF8F2;
+  --color-background: #F5EFEA;
   --color-foreground: #0F172A;
-  --color-primary: #A16207;
-  --color-primary-hover: #854D0E;
+  --color-primary: #78350F;
+  --color-primary-hover: #5C280B;
   --color-card: #FFFFFF;
-  --color-border: #E2DCCB;
+  --color-border: #D9CEC3;
   --color-muted: #475569;
-  --color-well: #EFECE1;
+  --color-well: #EBE3DA;
   --color-magrana-red: #9F1239;
   --color-magrana-navy: #1E293B;
-  --color-magrana-teal: #A16207;
+  --color-magrana-teal: #78350F;
   --color-magrana-emerald: #15803D;
   --color-magrana-amber: #B45309;
   --color-magrana-terracotta: #C2410C;
@@ -21,14 +21,14 @@
 
 .dark {
   color-scheme: dark;
-  --color-background: #141310;
+  --color-background: #17120E;
   --color-foreground: #F8FAFC;
-  --color-primary: #EAB308;
-  --color-primary-hover: #FACC15;
-  --color-card: #1E1C17;
-  --color-border: #3B3629;
+  --color-primary: #B45309;
+  --color-primary-hover: #D97706;
+  --color-card: #231B15;
+  --color-border: #45362B;
   --color-muted: #CBD5E1;
-  --color-well: #191712;
+  --color-well: #1C1611;
 }
 
 html,
@@ -80,19 +80,19 @@ body {
 
 .magrana-input:focus {
   outline: none;
-  border-color: #A16207;
-  box-shadow: 0 0 0 3px rgba(161, 98, 7, 0.16);
+  border-color: #78350F;
+  box-shadow: 0 0 0 3px rgba(120, 53, 15, 0.16);
 }
 
 .dark .magrana-input {
-  background-color: #141310;
+  background-color: #17120E;
   color: #F8FAFC;
-  border-color: #3B3629;
+  border-color: #45362B;
 }
 
 .dark .magrana-input:focus {
-  border-color: #FACC15;
-  box-shadow: 0 0 0 3px rgba(234, 179, 8, 0.22);
+  border-color: #D97706;
+  box-shadow: 0 0 0 3px rgba(180, 83, 9, 0.22);
 }
 
 .magrana-modal {
@@ -112,8 +112,8 @@ body {
 }
 
 @keyframes hotspotPulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(161, 98, 7, 0.65); }
-  50% { box-shadow: 0 0 0 12px rgba(161, 98, 7, 0); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(120, 53, 15, 0.65); }
+  50% { box-shadow: 0 0 0 12px rgba(120, 53, 15, 0); }
 }
 
 .animate-hotspot-pulse {

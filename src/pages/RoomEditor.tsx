@@ -60,6 +60,27 @@ export default function RoomEditor() {
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
+  const [dragPreview, setDragPreview] = useState<{
+    id: string;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  } | null>(null);
+  const dragOpRef = useRef<{
+    id: string;
+    mode: 'move' | 'resize';
+    startClientX: number;
+    startClientY: number;
+    origX: number;
+    origY: number;
+    origW: number;
+    origH: number;
+    moved: boolean;
+  } | null>(null);
+  const dragPreviewRef = useRef<typeof dragPreview>(null);
+  dragPreviewRef.current = dragPreview;
+  const justDraggedRef = useRef(false);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -267,6 +288,10 @@ export default function RoomEditor() {
   };
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (justDraggedRef.current) {
+      justDraggedRef.current = false;
+      return;
+    }
     const el = canvasRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -282,6 +307,69 @@ export default function RoomEditor() {
       });
     }
   };
+
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      const op = dragOpRef.current;
+      const el = canvasRef.current;
+      if (!op || !el) return;
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const dxPct = ((e.clientX - op.startClientX) / rect.width) * 100;
+      const dyPct = ((e.clientY - op.startClientY) / rect.height) * 100;
+      if (Math.abs(e.clientX - op.startClientX) > 2 || Math.abs(e.clientY - op.startClientY) > 2) {
+        op.moved = true;
+      }
+
+      if (op.mode === 'move') {
+        const nx = Math.max(0, Math.min(100 - op.origW, op.origX + dxPct));
+        const ny = Math.max(0, Math.min(100 - op.origH, op.origY + dyPct));
+        setDragPreview({
+          id: op.id,
+          x: Math.round(nx * 10) / 10,
+          y: Math.round(ny * 10) / 10,
+          w: op.origW,
+          h: op.origH,
+        });
+      } else {
+        const nw = Math.max(4, Math.min(100 - op.origX, op.origW + dxPct));
+        const nh = Math.max(4, Math.min(100 - op.origY, op.origH + dyPct));
+        setDragPreview({
+          id: op.id,
+          x: op.origX,
+          y: op.origY,
+          w: Math.round(nw * 10) / 10,
+          h: Math.round(nh * 10) / 10,
+        });
+      }
+    };
+
+    const onPointerUp = () => {
+      const op = dragOpRef.current;
+      const preview = dragPreviewRef.current;
+      if (!op) return;
+      dragOpRef.current = null;
+      if (op.moved) {
+        justDraggedRef.current = true;
+      }
+      if (preview && preview.id === op.id && op.moved) {
+        updateHotspot(op.id, {
+          x: preview.x,
+          y: preview.y,
+          w: preview.w,
+          h: preview.h,
+        });
+      }
+      setDragPreview(null);
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+    };
+  });
 
   const updateHotspot = async (hsId: string, patch: Partial<EscapeHotspot>) => {
     setHotspots((prev) => prev.map((h) => (h.id === hsId ? { ...h, ...patch } : h)));
@@ -338,12 +426,12 @@ export default function RoomEditor() {
   return (
     <div className="min-h-screen mosaic-geometric-bg text-slate-100 pb-14">
       {/* Cabecera */}
-      <header className="sticky top-0 z-30 border-b border-[#E2DCCB] dark:border-slate-800 bg-white/90 dark:bg-slate-900/95 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#D9CEC3] dark:border-slate-800 bg-white/90 dark:bg-slate-900/95 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Link
               to="/teacher"
-              className="p-2 rounded-xl border border-[#E2DCCB] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EFECE1] dark:hover:bg-slate-700 text-slate-700 dark:text-white transition"
+              className="p-2 rounded-xl border border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-slate-700 dark:text-white transition"
             >
               <ArrowLeft className="w-4 h-4" />
             </Link>
@@ -364,7 +452,7 @@ export default function RoomEditor() {
               onClick={() => setTab('validator')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border cursor-pointer ${
                 errCount > 0
-                  ? 'bg-rose-500/10 border-rose-500/40 text-rose-700 dark:text-yellow-300'
+                  ? 'bg-rose-500/10 border-rose-500/40 text-rose-700 dark:text-amber-300'
                   : warnCount > 0
                   ? 'bg-amber-500/10 border-amber-500/40 text-amber-700 dark:text-amber-300'
                   : 'bg-[#15803D]/10 border-[#15803D]/35 text-[#15803D] dark:text-emerald-300'
@@ -376,12 +464,12 @@ export default function RoomEditor() {
               </span>
             </button>
 
-            <div className="inline-flex rounded-xl bg-[#EFECE1] dark:bg-slate-800 p-0.5 text-xs font-bold border border-[#E2DCCB] dark:border-slate-700">
+            <div className="inline-flex rounded-xl bg-[#EBE3DA] dark:bg-slate-800 p-0.5 text-xs font-bold border border-[#D9CEC3] dark:border-slate-700">
               <button
                 type="button"
                 onClick={() => setTab('scenes')}
                 className={`px-3 py-1.5 rounded-lg cursor-pointer transition ${
-                  tab === 'scenes' ? 'bg-[#A16207] text-white shadow-sm' : 'text-slate-700 dark:text-slate-300'
+                  tab === 'scenes' ? 'bg-[#78350F] text-white shadow-sm' : 'text-slate-700 dark:text-slate-300'
                 }`}
               >
                 🗺️ Escenas
@@ -390,7 +478,7 @@ export default function RoomEditor() {
                 type="button"
                 onClick={() => setTab('settings')}
                 className={`px-3 py-1.5 rounded-lg cursor-pointer transition ${
-                  tab === 'settings' ? 'bg-[#A16207] text-white shadow-sm' : 'text-slate-700 dark:text-slate-300'
+                  tab === 'settings' ? 'bg-[#78350F] text-white shadow-sm' : 'text-slate-700 dark:text-slate-300'
                 }`}
               >
                 ⚙️ Ajustes
@@ -399,7 +487,7 @@ export default function RoomEditor() {
 
             <Link
               to={`/preview/${room.id}`}
-              className="px-3.5 py-1.5 rounded-xl bg-[#A16207] hover:bg-[#0D9488] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
+              className="px-3.5 py-1.5 rounded-xl bg-[#78350F] hover:bg-[#0D9488] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
             >
               <Gamepad2 className="w-3.5 h-3.5" />
               <span>Probar</span>
@@ -618,32 +706,66 @@ export default function RoomEditor() {
 
                       {sceneHotspots.map((hs) => {
                         const selected = hs.id === selectedHotspotId;
+                        const box = dragPreview && dragPreview.id === hs.id ? dragPreview : hs;
                         return (
-                          <button
+                          <div
                             key={hs.id}
-                            type="button"
-                            onClick={(e) => {
+                            role="button"
+                            tabIndex={0}
+                            onPointerDown={(e) => {
                               e.stopPropagation();
                               setSelectedHotspotId(hs.id);
                               setPlacingMode(false);
+                              dragOpRef.current = {
+                                id: hs.id,
+                                mode: 'move',
+                                startClientX: e.clientX,
+                                startClientY: e.clientY,
+                                origX: hs.x,
+                                origY: hs.y,
+                                origW: hs.w,
+                                origH: hs.h,
+                                moved: false,
+                              };
                             }}
+                            onClick={(e) => e.stopPropagation()}
                             style={{
-                              left: `${hs.x}%`,
-                              top: `${hs.y}%`,
-                              width: `${hs.w}%`,
-                              height: `${hs.h}%`,
+                              left: `${box.x}%`,
+                              top: `${box.y}%`,
+                              width: `${box.w}%`,
+                              height: `${box.h}%`,
                             }}
-                            className={`absolute rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 transition cursor-pointer ${
+                            className={`absolute rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 select-none touch-none ${
                               selected
-                                ? 'bg-amber-500/35 border-amber-300 shadow-lg z-10'
-                                : 'bg-black/45 border-white/40 hover:border-amber-300'
+                                ? 'bg-amber-500/35 border-amber-300 shadow-lg z-10 cursor-move'
+                                : 'bg-black/45 border-white/40 hover:border-amber-300 cursor-move'
                             }`}
                           >
-                            {hs.sticker_icon && <span className="text-lg leading-none">{hs.sticker_icon}</span>}
-                            <span className="px-1.5 py-0.5 rounded bg-black/80 text-white text-[10px] font-bold max-w-full truncate">
+                            {hs.sticker_icon && <span className="text-lg leading-none pointer-events-none">{hs.sticker_icon}</span>}
+                            <span className="px-1.5 py-0.5 rounded bg-black/80 text-white text-[10px] font-bold max-w-full truncate pointer-events-none">
                               {hs.title}
                             </span>
-                          </button>
+                            {selected && (
+                              <div
+                                title="Arrastra para cambiar tamaño"
+                                onPointerDown={(e) => {
+                                  e.stopPropagation();
+                                  dragOpRef.current = {
+                                    id: hs.id,
+                                    mode: 'resize',
+                                    startClientX: e.clientX,
+                                    startClientY: e.clientY,
+                                    origX: hs.x,
+                                    origY: hs.y,
+                                    origW: hs.w,
+                                    origH: hs.h,
+                                    moved: false,
+                                  };
+                                }}
+                                className="absolute -bottom-1.5 -right-1.5 w-4 h-4 rounded-full bg-amber-400 border-2 border-slate-950 shadow cursor-nwse-resize z-20"
+                              />
+                            )}
+                          </div>
                         );
                       })}
                     </div>
@@ -761,6 +883,74 @@ export default function RoomEditor() {
                       onChange={(e) => updateHotspot(activeHotspot.id, { title: e.target.value })}
                       className="col-span-9 px-3 py-1.5 rounded-xl bg-slate-950 border border-white/15 text-xs font-bold text-white"
                     />
+                  </div>
+
+                  {/* Posición y tamaño fino */}
+                  <div className="grid grid-cols-4 gap-1.5 text-[11px]">
+                    <label className="space-y-0.5 text-slate-400 font-bold">
+                      <span>X (%)</span>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min={0}
+                        max={96}
+                        value={activeHotspot.x}
+                        onChange={(e) =>
+                          updateHotspot(activeHotspot.id, {
+                            x: Math.max(0, Math.min(100 - activeHotspot.w, Number(e.target.value) || 0)),
+                          })
+                        }
+                        className="w-full px-2 py-1 rounded-lg bg-slate-950 border border-white/15 text-white text-center font-mono"
+                      />
+                    </label>
+                    <label className="space-y-0.5 text-slate-400 font-bold">
+                      <span>Y (%)</span>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min={0}
+                        max={96}
+                        value={activeHotspot.y}
+                        onChange={(e) =>
+                          updateHotspot(activeHotspot.id, {
+                            y: Math.max(0, Math.min(100 - activeHotspot.h, Number(e.target.value) || 0)),
+                          })
+                        }
+                        className="w-full px-2 py-1 rounded-lg bg-slate-950 border border-white/15 text-white text-center font-mono"
+                      />
+                    </label>
+                    <label className="space-y-0.5 text-slate-400 font-bold">
+                      <span>Ancho</span>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min={4}
+                        max={100}
+                        value={activeHotspot.w}
+                        onChange={(e) =>
+                          updateHotspot(activeHotspot.id, {
+                            w: Math.max(4, Math.min(100 - activeHotspot.x, Number(e.target.value) || 4)),
+                          })
+                        }
+                        className="w-full px-2 py-1 rounded-lg bg-slate-950 border border-white/15 text-white text-center font-mono"
+                      />
+                    </label>
+                    <label className="space-y-0.5 text-slate-400 font-bold">
+                      <span>Alto</span>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min={4}
+                        max={100}
+                        value={activeHotspot.h}
+                        onChange={(e) =>
+                          updateHotspot(activeHotspot.id, {
+                            h: Math.max(4, Math.min(100 - activeHotspot.y, Number(e.target.value) || 4)),
+                          })
+                        }
+                        className="w-full px-2 py-1 rounded-lg bg-slate-950 border border-white/15 text-white text-center font-mono"
+                      />
+                    </label>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2 text-xs">
