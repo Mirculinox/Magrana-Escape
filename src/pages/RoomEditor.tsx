@@ -182,6 +182,27 @@ export default function RoomEditor() {
     }
   };
 
+  // Pegar imagen directamente con Ctrl+V / Cmd+V (como en Actimagen)
+  useEffect(() => {
+    if (tab !== 'scenes' || !activeScene) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            handleSceneImageUpload(file);
+            return;
+          }
+        }
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  });
+
   const addDarkOverlay = async () => {
     if (!activeScene) return;
     const prev = activeScene.lighting_config?.dark_overlays || [];
@@ -504,9 +525,12 @@ export default function RoomEditor() {
                         <option value="uv_light">🟣 Luz UV (Tinta invisible)</option>
                       </select>
 
-                      <label className="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+                      <label
+                        title="Sube una imagen, arrástrala al lienzo o pégala directamente con Ctrl+V"
+                        className="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
                         <Upload className="w-3.5 h-3.5" />
-                        <span>{uploadingImg ? 'Subiendo WebP...' : 'Subir imagen'}</span>
+                        <span>{uploadingImg ? 'Subiendo WebP...' : 'Subir / Ctrl+V'}</span>
                         <input
                           type="file"
                           accept="image/*"
@@ -534,19 +558,11 @@ export default function RoomEditor() {
                           className="px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                         >
                           {copiedPrompt ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                          <span>{copiedPrompt ? 'Prompt copiado' : 'Copiar prompt imagen IA'}</span>
+                          <span>{copiedPrompt ? 'Prompt copiado' : 'Prompt imagen IA'}</span>
                         </button>
                       )}
                     </div>
                   </div>
-
-                  {activeScene.image_prompt && (
-                    <div className="p-2.5 rounded-xl bg-slate-950/70 border border-amber-400/25 flex items-center justify-between gap-2 text-[11px]">
-                      <span className="text-amber-200/90 select-all line-clamp-2">
-                        <strong className="text-amber-300">Prompt IA:</strong> {activeScene.image_prompt}
-                      </span>
-                    </div>
-                  )}
 
                   {/* Lienzo interactivo para colocar hotspots */}
                   <div className="space-y-2">
@@ -574,6 +590,14 @@ export default function RoomEditor() {
                     <div
                       ref={canvasRef}
                       onClick={handleCanvasClick}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const f = e.dataTransfer?.files?.[0];
+                        if (f && f.type.startsWith('image/')) {
+                          handleSceneImageUpload(f);
+                        }
+                      }}
                       className={`relative w-full aspect-video rounded-2xl overflow-hidden border-2 bg-gradient-to-br ${skinMeta.sceneFallbackBg} ${
                         placingMode ? 'border-amber-400 cursor-crosshair' : 'border-white/15 cursor-pointer'
                       }`}
