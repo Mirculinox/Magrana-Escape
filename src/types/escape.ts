@@ -35,6 +35,8 @@ export type MinigameKind =
 export interface GradingConfig {
   evaluation_style?: EvaluationStyle;
   edukard_coins_reward?: number;
+  victory_image_url?: string | null;
+  victory_image_prompt?: string | null;
   max_score: number;
   escape_bonus: number;
   hint_penalty_points: number;

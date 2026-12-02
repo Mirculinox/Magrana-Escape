@@ -919,14 +919,35 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
             </div>
           </div>
         ) : run?.status === 'escaped' ? (
-          <div className={`rounded-3xl border p-8 text-center space-y-5 shadow-2xl ${skinMeta.panelBg} ${skinMeta.panelBorder}`}>
-            <div className="w-16 h-16 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center mx-auto">
-              <Trophy className="w-9 h-9" />
-            </div>
-            <div className="space-y-2 max-w-xl mx-auto">
-              <h2 className="text-2xl sm:text-3xl font-black text-white">¡Habéis escapado!</h2>
-              <p className="text-sm opacity-85 leading-relaxed">{room.victory_story}</p>
-            </div>
+          <div className={`rounded-3xl border overflow-hidden shadow-2xl ${skinMeta.panelBg} ${skinMeta.panelBorder}`}>
+            {room.grading_config?.victory_image_url && (
+              <div className="relative w-full aspect-video max-h-[380px] bg-black overflow-hidden border-b border-white/10">
+                <img
+                  src={room.grading_config.victory_image_url}
+                  alt="Escena final"
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
+                <div className="absolute bottom-4 left-5 right-5 flex items-center gap-2">
+                  <span className="px-3 py-1 rounded-full bg-emerald-500/90 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 shadow">
+                    <Trophy className="w-3.5 h-3.5" />
+                    ¡Misión completada!
+                  </span>
+                </div>
+              </div>
+            )}
+            <div className="p-7 sm:p-8 text-center space-y-5">
+              {!room.grading_config?.victory_image_url && (
+                <div className="w-16 h-16 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center mx-auto">
+                  <Trophy className="w-9 h-9" />
+                </div>
+              )}
+              <div className="space-y-3 max-w-2xl mx-auto">
+                <h2 className="text-2xl sm:text-3xl font-black text-white">¡Habéis escapado!</h2>
+                <p className="text-sm sm:text-base opacity-95 leading-relaxed bg-black/30 border border-white/10 rounded-2xl p-4 sm:p-5">
+                  {room.victory_story}
+                </p>
+              </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-2xl mx-auto">
               <div className="p-3.5 rounded-2xl bg-black/35 border border-white/10">
                 <div className="text-[10px] uppercase font-bold opacity-60">Equipo</div>
@@ -959,6 +980,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                 Volver a jugar la Demo
               </button>
             )}
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">

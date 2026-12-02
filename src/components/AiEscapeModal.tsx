@@ -143,7 +143,8 @@ REGLAS DE ORO:
 1. Cada reto de temario debe OBLIGAR A PENSAR: combina variedad de mecánicas: preguntas tipo test ("quiz"), candados de palabra ("word"), cifrados César/Morse ("word" con public_config.cipher), candados numéricos ("numeric"), interruptores Verdadero/Falso ("sequence" con public_config.switches), secuencias direccionales ("sequence"), texto con huecos ("order_match" con public_config.cloze), clasificador en cubos ("order_match" con public_config.buckets), ordenar/emparejar ("order_match"), mapa de calor sobre imagen ("order_match" con public_config.image_target) y objetos de inventario ("item").
 2. Verifica que NO haya bloqueos imposibles (soft-locks): todo objeto requerido debe poderse conseguir ANTES de necesitarlo, y toda escena debe tener portal de ida y vuelta.
 3. Incluye SIEMPRE un "image_prompt" en inglés o español para cada escena (composición frontal 16:9, sin texto legible, situando claramente los objetos interactivos a izquierda/centro/derecha).
-4. Incluye 1-2 pistas progresivas en "hints" para cada reto.
+4. PISTAS SIN SPOILERS (MUY IMPORTANTE): Incluye 1-2 pistas progresivas en "hints" para cada reto, pero PROHIBIDO dar la respuesta literal, la palabra clave o el código numérico en las pistas. Nivel 1 = orientación muy sutil (dónde mirar o qué tema recordar). Nivel 2 = ayuda metodológica o pista parcial (fórmula, relación o primer paso), NUNCA la solución final.
+5. CIERRE DE LA HISTORIA: Escribe un "victory_story" completo (3-4 frases narrativas que cierren la trama de forma satisfactoria) e incluye un "victory_image_prompt" para ilustrar la escena/diapositiva final al escapar.
 
 DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
 {
@@ -152,7 +153,8 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
   "description": "Resumen breve",
   "theme_skin": "${skin}",
   "intro_story": "Historia inicial inmersiva",
-  "victory_story": "Mensaje épico al escapar",
+  "victory_story": "Narración completa del desenlace final al escapar (3-4 frases)",
+  "victory_image_prompt": "Frontal 16:9 celebratory closing scene illustrating how the story ends, dramatic lighting, no text",
   "timeout_story": "Mensaje si se acaba el tiempo",
   "time_limit_minutes": ${timeLimit},
   "collab_mode": "${isCollaborative ? 'roles' : 'none'}",
@@ -245,6 +247,16 @@ FORMATOS EXACTOS SEGÚN challenge_type (ÚSALOS TAL CUAL):
           victory_story: String(parsed.victory_story || '¡Habéis escapado!').trim(),
           timeout_story: String(parsed.timeout_story || 'El tiempo se agotó.').trim(),
           time_limit_minutes: Math.max(0, Number(parsed.time_limit_minutes) || timeLimit),
+          grading_config: {
+            max_score: 10,
+            escape_bonus: 1,
+            hint_penalty_points: 0.25,
+            hint_penalty_seconds: 0,
+            wrong_attempt_cooldown_after: 3,
+            cooldown_seconds: 20,
+            grade_minigames: false,
+            victory_image_prompt: parsed.victory_image_prompt ? String(parsed.victory_image_prompt) : null,
+          },
           collab_mode: parsed.collab_mode === 'roles' || parsed.collab_mode === 'class_gates' ? parsed.collab_mode : 'none',
           collab_config: parsed.collab_config || { roles: [], gate_threshold_pct: 100, reveal_fragments_globally: false },
           author_name: authorName,

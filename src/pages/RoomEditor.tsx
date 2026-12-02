@@ -2434,6 +2434,85 @@ export default function RoomEditor() {
               </label>
             </div>
 
+            {/* Narrativa y Escena Final (Cierre) */}
+            <div className="pt-4 border-t border-white/10 space-y-3 text-xs">
+              <h3 className="text-sm font-black text-amber-300">🎬 Narrativa y Escena Final (Cierre de la historia)</h3>
+              <label className="block space-y-1 font-bold text-slate-300">
+                <span>Historia inicial (al empezar el Escape Room)</span>
+                <textarea
+                  rows={2}
+                  value={room.intro_story || ''}
+                  onChange={(e) => setRoom({ ...room, intro_story: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white"
+                />
+              </label>
+              <label className="block space-y-1 font-bold text-slate-300">
+                <span>Historia final / Desenlace (diapositiva de cierre al escapar)</span>
+                <textarea
+                  rows={3}
+                  value={room.victory_story || ''}
+                  onChange={(e) => setRoom({ ...room, victory_story: e.target.value })}
+                  placeholder="Cuenta cómo termina la aventura cuando logran abrir la última puerta..."
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-emerald-400/35 text-white"
+                />
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{room.grading_config?.victory_image_url ? 'Cambiar imagen de cierre' : 'Subir imagen de cierre (diapo final)'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f || !user?.id || !room) return;
+                      try {
+                        const url = await uploadSceneImage(f, user.id, room.id, 'victory_closing');
+                        const nextCfg = { ...(room.grading_config || {}), victory_image_url: url } as any;
+                        setRoom({ ...room, grading_config: nextCfg });
+                        await supabase.from('escape_rooms').update({ grading_config: nextCfg }).eq('id', room.id);
+                        showToast('Imagen de cierre guardada');
+                      } catch (err: any) {
+                        alert(err?.message || 'Error al subir imagen de cierre');
+                      }
+                    }}
+                  />
+                </label>
+                {room.grading_config?.victory_image_prompt && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await copyTextSafe(room.grading_config?.victory_image_prompt || '');
+                      if (ok) showToast('Prompt de imagen final copiado');
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Prompt imagen final IA</span>
+                  </button>
+                )}
+              </div>
+              {room.grading_config?.victory_image_url && (
+                <div className="relative w-full max-w-md aspect-video rounded-2xl overflow-hidden border border-emerald-400/40">
+                  <img
+                    src={room.grading_config.victory_image_url}
+                    alt="Escena final"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
+              <label className="block space-y-1 font-bold text-slate-300">
+                <span>Mensaje si se agota el tiempo</span>
+                <textarea
+                  rows={2}
+                  value={room.timeout_story || ''}
+                  onChange={(e) => setRoom({ ...room, timeout_story: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white"
+                />
+              </label>
+            </div>
+
             <div className="flex justify-end">
               <button
                 type="button"
@@ -2443,6 +2522,9 @@ export default function RoomEditor() {
                     subject: room.subject,
                     theme_skin: room.theme_skin,
                     time_limit_minutes: room.time_limit_minutes,
+                    intro_story: room.intro_story,
+                    victory_story: room.victory_story,
+                    timeout_story: room.timeout_story,
                     grading_mode: room.grading_mode,
                     grading_config: {
                       ...(room.grading_config || {}),

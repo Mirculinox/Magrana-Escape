@@ -19,7 +19,7 @@ import type {
   UnlockedHint,
 } from '../types/escape';
 import { getSkin } from '../utils/skins';
-import { MORSE_TABLE, normalizeClozeAnswer, shiftCaesar } from '../utils/cipher';
+import { MORSE_TABLE, normalizeClozeAnswer } from '../utils/cipher';
 import MinigameRunner from './minigames/MinigameRunner';
 
 interface ChallengeModalProps {
@@ -398,12 +398,28 @@ export default function ChallengeModal({
                   </div>
 
                   {cfg.cipher.mode === 'caesar' ? (
-                    <div className="space-y-2 pt-1">
-                      <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
-                        <span>Desplazamiento César</span>
-                        <span className="font-mono text-cyan-300">
-                          {caesarShift === 0 ? '0 (Original)' : `−${caesarShift} / +${26 - caesarShift}`}
-                        </span>
+                    <div className="space-y-2.5 pt-1">
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-300">
+                        <span>🎡 Ruleta de equivalencias (gira para alinear la clave)</span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setCaesarShift((s) => (s + 25) % 26)}
+                            className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white font-black cursor-pointer"
+                          >
+                            ◀
+                          </button>
+                          <span className="font-mono text-cyan-300 min-w-[78px] text-center">
+                            A = {String.fromCharCode(65 + caesarShift)} (+{caesarShift})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setCaesarShift((s) => (s + 1) % 26)}
+                            className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white font-black cursor-pointer"
+                          >
+                            ▶
+                          </button>
+                        </div>
                       </div>
                       <input
                         type="range"
@@ -413,12 +429,27 @@ export default function ChallengeModal({
                         onChange={(e) => setCaesarShift(Number(e.target.value))}
                         className="w-full accent-cyan-400 cursor-pointer"
                       />
-                      <div className="p-2.5 rounded-xl bg-cyan-950/40 border border-cyan-400/30 text-center">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300/80 mb-0.5">
-                          Vista previa decodificada
+
+                      {/* Tabla de equivalencias letra a letra (sin revelar la palabra automáticamente) */}
+                      <div className="p-2.5 rounded-xl bg-slate-950/90 border border-cyan-400/25 space-y-1.5">
+                        <div className="flex items-center justify-between text-[10px] font-bold text-slate-400">
+                          <span>Busca cada letra <strong className="text-amber-300">cifrada</strong> y apunta su <strong className="text-cyan-300">letra real</strong>:</span>
                         </div>
-                        <div className="font-mono text-sm sm:text-base font-black tracking-widest text-cyan-200 break-all">
-                          {shiftCaesar(cfg.cipher.encoded_text || '', (26 - caesarShift) % 26)}
+                        <div className="grid grid-cols-7 sm:grid-cols-9 gap-1 font-mono text-[11px]">
+                          {'QAZWSXEDCRFVTGBYHNUJMIKOLP'.split('').map((cipherChar) => {
+                            const cipherCode = cipherChar.charCodeAt(0) - 65;
+                            const realChar = String.fromCharCode(65 + ((cipherCode - caesarShift + 26) % 26));
+                            return (
+                              <div
+                                key={cipherChar}
+                                className="px-1 py-1 rounded bg-white/5 border border-white/10 text-center leading-tight"
+                              >
+                                <span className="text-amber-300 font-black">{cipherChar}</span>
+                                <span className="text-slate-500 mx-0.5">→</span>
+                                <span className="text-cyan-300 font-black">{realChar}</span>
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                     </div>
