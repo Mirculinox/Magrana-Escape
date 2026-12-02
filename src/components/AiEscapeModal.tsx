@@ -39,7 +39,6 @@ export default function AiEscapeModal({
 Crea un Escape Room completo y 100% resoluble en formato JSON estricto (SIN texto fuera del bloque JSON) siguiendo estas indicaciones:
 
 DATOS DEL DOCENTE:
-- Temática / Historia: ${themeIdea.trim() || 'Aventura educativa de misterio'}
 - Asignatura / Módulo: ${subject.trim() || 'General'}
 - Piel visual: ${skin}
 - Habitaciones principales: ${sceneCount} (puedes añadir 1 o 2 sub-vistas/zooms con parent_scene_id)
@@ -47,6 +46,11 @@ DATOS DEL DOCENTE:
 - Incluir al menos 1 habitación a oscuras con linterna (lighting_mode: "dark_flashlight" + dark_overlays): ${includeDarkRoom ? 'SÍ' : 'NO'}
 - Incluir 1 o 2 minijuegos arcade de desconexión (challenge_type: "minigame", minigame_kind en ["dino_jump","wire_connect","simon_says","lockpick","memory_flash","virus_dodge"]): ${includeMinigames ? 'SÍ' : 'NO'}
 - Modo colaborativo por roles (collab_mode: "roles" con 2-3 roles y fragmentos): ${isCollaborative ? 'SÍ' : 'NO'}
+
+HISTORIA, TEMÁTICA Y REPARTO DE CONCEPTOS POR SALAS (RESPETA FIELMENTE ESTA ESTRUCTURA):
+"""
+${themeIdea.trim() || 'Aventura educativa de misterio repartida de forma equilibrada entre las salas.'}
+"""
 
 CONTENIDOS / APUNTES DEL TEMARIO A INTEGRAR EN LOS ENIGMAS:
 """
@@ -546,28 +550,27 @@ FORMATOS EXACTOS SEGÚN challenge_type (ÚSALOS TAL CUAL):
 
         {step === 'prompt' ? (
           <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-300">
-                <span>Temática / Historia deseada</span>
-                <input
-                  type="text"
-                  value={themeIdea}
-                  onChange={(e) => setThemeIdea(e.target.value)}
-                  placeholder="Ej. Un virus ha bloqueado el hospital y tenéis 45 min..."
-                  className="magrana-input w-full px-3 py-2 rounded-xl text-xs"
-                />
-              </label>
-              <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-300">
-                <span>Asignatura / Módulo</span>
-                <input
-                  type="text"
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  placeholder="Ej. Redes Locales · 1.º SMR"
-                  className="magrana-input w-full px-3 py-2 rounded-xl text-xs"
-                />
-              </label>
-            </div>
+            <label className="block space-y-1 text-xs font-bold text-slate-700 dark:text-slate-300">
+              <span>Asignatura / Módulo</span>
+              <input
+                type="text"
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                placeholder="Ej. Redes Locales · 1.º SMR"
+                className="magrana-input w-full px-3 py-2 rounded-xl text-xs"
+              />
+            </label>
+
+            <label className="block space-y-1 text-xs font-bold text-slate-700 dark:text-slate-300">
+              <span>Historia, temática y reparto de conceptos a lo largo de la aventura</span>
+              <textarea
+                rows={4}
+                value={themeIdea}
+                onChange={(e) => setThemeIdea(e.target.value)}
+                placeholder="Describe la historia y cómo quieres repartir el temario entre salas. Ej: Un apagón bloquea el laboratorio; en la Sala 1 repasan direcciones IP (test + candado numérico), en la Sala 2 (a oscuras con linterna) buscan la máscara de subred oculta, y en la Sala 3 superan los cables y abren la salida con la contraseña final..."
+                className="magrana-input w-full px-3.5 py-2.5 rounded-xl text-xs leading-relaxed"
+              />
+            </label>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-300">
