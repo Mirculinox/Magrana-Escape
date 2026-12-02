@@ -54,8 +54,10 @@ export default function SceneViewport({
   const requiredLightItem = lightingCfg.required_item_id || null;
   const hasLightItem =
     !requiredLightItem || inventory.some((it) => it.id === requiredLightItem);
-  const baseRadius = Math.max(70, Math.min(220, Number(lightingCfg.radius_px) || 120));
-  const beamRadius = hasLightItem ? baseRadius : 42;
+  const rawRadius = Number(lightingCfg.radius_px);
+  // Si viene del antiguo valor por defecto (~120-125px) o no está definido, usar un haz estrecho de 68px
+  const baseRadius = !rawRadius || rawRadius >= 115 ? 68 : Math.max(45, Math.min(110, rawRadius));
+  const beamRadius = hasLightItem ? baseRadius : 28;
 
   const altActive =
     Boolean(scene.alt_image_url && scene.alt_trigger_hotspot_id) &&
@@ -301,8 +303,8 @@ export default function SceneViewport({
               className="absolute inset-0 pointer-events-none z-20 transition-opacity duration-500"
               style={{
                 background: pointer.active
-                  ? `radial-gradient(circle ${beamRadius}px at ${pointer.x}px ${pointer.y}px, rgba(255,248,220,0.06) 0%, rgba(2,6,23,0.45) 62%, rgba(2,6,23,0.985) 100%)`
-                  : 'rgba(2, 6, 23, 0.975)',
+                  ? `radial-gradient(circle ${beamRadius}px at ${pointer.x}px ${pointer.y}px, rgba(255,248,220,0.04) 0%, rgba(2,6,23,0.28) 48%, rgba(2,6,23,0.95) 82%, rgba(2,6,23,0.995) 100%)`
+                  : 'rgba(2, 6, 23, 0.992)',
               }}
             >
               {!pointer.active && (

@@ -80,7 +80,7 @@ DEVUELVE EXACTAMENTE ESTA ESTRUCTURA JSON:
       "narrative_text": "Descripción breve al entrar",
       "image_prompt": "Frontal 16:9 scene of ... with [object A] on the left, [object B] in center, [door] on right, dramatic lighting, no text",
       "lighting_mode": "normal",
-      "lighting_config": { "radius_px": 125, "required_item_id": null, "lights_on_trigger_temp_id": null, "dark_overlays": [] },
+      "lighting_config": { "radius_px": 68, "required_item_id": null, "lights_on_trigger_temp_id": null, "dark_overlays": [] },
       "is_start": true
     }
   ],
@@ -197,7 +197,7 @@ FORMATOS EXACTOS SEGÚN challenge_type (ÚSALOS TAL CUAL):
               ? sc.lighting_mode
               : 'normal',
           lighting_config: {
-            radius_px: Number(lCfg.radius_px) || 120,
+            radius_px: Number(lCfg.radius_px) && Number(lCfg.radius_px) < 115 ? Number(lCfg.radius_px) : 68,
             required_item_id: lCfg.required_item_id || null,
             lights_on_trigger_hotspot_id: lightsOnId,
             dark_overlays: Array.isArray(lCfg.dark_overlays) ? lCfg.dark_overlays : [],
