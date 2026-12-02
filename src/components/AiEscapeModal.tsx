@@ -109,8 +109,9 @@ FORMATOS EXACTOS SEGÚN challenge_type (ÚSALOS TAL CUAL):
 - "numeric" (candado numérico): public_config: { "prompt": "...", "digits": 4 }, solution_config: { "code": "4827" }
 - "word" (contraseña/palabra): public_config: { "prompt": "..." }, solution_config: { "accepted_words": ["mitocondria", "mitocondrias"] }
 - "sequence" (direccional): public_config: { "prompt": "...", "sequence_mode": "directions", "sequence_length": 4 }, solution_config: { "sequence": ["U","R","D","L"] }
-- "order_match" (ordenar pasos): public_config: { "prompt": "...", "items": ["Paso 1", "Paso 2", "Paso 3"] }, solution_config: { "correct_order": [0, 1, 2] }
-- "item" (usar objeto): public_config: { "prompt": "..." }, solution_config: { "required_item_id": "item_1" }
+- "order_match" (ordenar pasos): public_config: { "prompt": "Ordena los pasos correctamente", "order_match": { "mode": "order", "items": [{ "id": "p1", "label": "Paso 1" }, { "id": "p2", "label": "Paso 2" }, { "id": "p3", "label": "Paso 3" }] } }, solution_config: { "expected": ["p1", "p2", "p3"] }
+- "order_match" (emparejar): public_config: { "prompt": "Empareja cada concepto", "order_match": { "mode": "match", "items": [{ "id": "l1", "label": "Concepto A" }, { "id": "l2", "label": "Concepto B" }], "right_items": [{ "id": "r1", "label": "Definición A" }, { "id": "r2", "label": "Definición B" }] } }, solution_config: { "expected": { "l1": "r1", "l2": "r2" } }
+- "item" (usar objeto del inventario): PON "required_item_id": "item_1" EN EL HOTSPOT, public_config: { "prompt": "Usa el objeto adecuado" }, solution_config: { "required_item_id": "item_1" }
 - "minigame": public_config: { "prompt": "...", "minigame_kind": "dino_jump", "minigame_difficulty": "normal" }, solution_config: {}`;
   }, [themeIdea, subject, notes, skin, sceneCount, timeLimit, includeDarkRoom, includeMinigames, isCollaborative]);
 
@@ -317,6 +318,110 @@ FORMATOS EXACTOS SEGÚN challenge_type (ÚSALOS TAL CUAL):
               if (single) solCfg.accepted_words = [String(single)];
             }
           }
+        } else if (challengeType === 'sequence') {
+          const dirMap: Record<string, string> = {
+            u: 'U', up: 'U', arriba: 'U', n: 'U', '↑': 'U',
+            d: 'D', down: 'D', abajo: 'D', s: 'D', '↓': 'D',
+            l: 'L', left: 'L', izquierda: 'L', w: 'L', o: 'L', '←': 'L',
+            r: 'R', right: 'R', derecha: 'R', e: 'R', '→': 'R',
+          };
+          const rawSeq = solCfg.sequence ?? solCfg.directions ?? solCfg.answer ?? [];
+          const rawArr = Array.isArray(rawSeq) ? rawSeq : String(rawSeq).split(/[,\s-]+/);
+          const normSeq = rawArr
+            .map((tok: any) => {
+              const s = String(tok || '').trim();
+              return dirMap[s.toLowerCase()] || s;
+            })
+            .filter(Boolean);
+          if (normSeq.length > 0) {
+            solCfg.sequence = normSeq;
+            if (!pubCfg.sequence_mode) pubCfg.sequence_mode = 'directions';
+            pubCfg.sequence_length = normSeq.length;
+          }
+        } else if (challengeType === 'order_match') {
+          // Normalizar tanto public_config.order_match como formatos simplificados (items: string[] + correct_order)
+          const omRaw = pubCfg.order_match || {};
+          const rawItems = Array.isArray(omRaw.items)
+            ? omRaw.items
+            : Array.isArray(pubCfg.items)
+            ? pubCfg.items
+            : [];
+          const normItems = rawItems.map((it: any, i: number) =>
+            typeof it === 'string'
+              ? { id: `i${i + 1}`, label: it }
+              : { id: String(it?.id || `i${i + 1}`), label: String(it?.label || it?.text || it?.name || `Paso ${i + 1}`) }
+          );
+          const rawRight = Array.isArray(omRaw.right_items)
+            ? omRaw.right_items
+            : Array.isArray(pubCfg.right_items)
+            ? pubCfg.right_items
+            : [];
+          const normRight = rawRight.map((it: any, i: number) =>
+            typeof it === 'string'
+              ? { id: `r${i + 1}`, label: it }
+              : { id: String(it?.id || `r${i + 1}`), label: String(it?.label || it?.text || it?.name || `Pareja ${i + 1}`) }
+          );
+          const mode: 'order' | 'match' =
+            omRaw.mode === 'match' || pubCfg.mode === 'match' || normRight.length > 0 ? 'match' : 'order';
+
+          pubCfg.order_match = {
+            mode,
+            items: normItems,
+            ...(mode === 'match' ? { right_items: normRight } : {}),
+          };
+
+          if (solCfg.expected === undefined || solCfg.expected === null) {
+            if (mode === 'order') {
+              const rawOrder = Array.isArray(solCfg.correct_order)
+                ? solCfg.correct_order
+                : Array.isArray(solCfg.order)
+                ? solCfg.order
+                : normItems.map((_: any, i: number) => i);
+              solCfg.expected = rawOrder.map((entry: any) => {
+                if (typeof entry === 'number' && normItems[entry]) return normItems[entry].id;
+                const byId = normItems.find((x: any) => x.id === String(entry));
+                if (byId) return byId.id;
+                const byLabel = normItems.find((x: any) => x.label.toLowerCase() === String(entry).toLowerCase());
+                return byLabel ? byLabel.id : String(entry);
+              });
+            } else {
+              const pairs = solCfg.pairs || solCfg.matches || {};
+              if (Object.keys(pairs).length > 0) {
+                solCfg.expected = pairs;
+              } else {
+                const autoMap: Record<string, string> = {};
+                normItems.forEach((l: any, i: number) => {
+                  if (normRight[i]) autoMap[l.id] = normRight[i].id;
+                });
+                solCfg.expected = autoMap;
+              }
+            }
+          }
+        } else if (challengeType === 'minigame') {
+          const rawKind = String(pubCfg.minigame_kind || solCfg.minigame_kind || hs.minigame_kind || '').toLowerCase();
+          const validKinds = ['dino_jump', 'wire_connect', 'simon_says', 'lockpick', 'memory_flash', 'virus_dodge'];
+          if (validKinds.includes(rawKind)) {
+            pubCfg.minigame_kind = rawKind;
+          } else if (rawKind.includes('wire') || rawKind.includes('cable')) {
+            pubCfg.minigame_kind = 'wire_connect';
+          } else if (rawKind.includes('simon')) {
+            pubCfg.minigame_kind = 'simon_says';
+          } else if (rawKind.includes('lock') || rawKind.includes('ganz')) {
+            pubCfg.minigame_kind = 'lockpick';
+          } else if (rawKind.includes('mem')) {
+            pubCfg.minigame_kind = 'memory_flash';
+          } else if (rawKind.includes('virus') || rawKind.includes('dodge')) {
+            pubCfg.minigame_kind = 'virus_dodge';
+          } else {
+            pubCfg.minigame_kind = 'dino_jump';
+          }
+          if (!pubCfg.minigame_difficulty) pubCfg.minigame_difficulty = 'normal';
+        }
+
+        const resolvedRequiredItemId =
+          hs.required_item_id || solCfg.required_item_id || pubCfg.required_item_id || null;
+        if (challengeType === 'item' && resolvedRequiredItemId) {
+          solCfg.required_item_id = String(resolvedRequiredItemId);
         }
 
         hotspotRows.push({
@@ -332,7 +437,7 @@ FORMATOS EXACTOS SEGÚN challenge_type (ÚSALOS TAL CUAL):
           action_type: actionType,
           challenge_type: challengeType,
           target_scene_id: targetSceneId,
-          required_item_id: hs.required_item_id || null,
+          required_item_id: resolvedRequiredItemId ? String(resolvedRequiredItemId) : null,
           consume_required_item: Boolean(hs.consume_required_item),
           required_hotspot_ids: reqIds,
           collab_gate_key: hs.collab_gate_key || null,

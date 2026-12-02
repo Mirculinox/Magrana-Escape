@@ -1384,6 +1384,97 @@ export default function RoomEditor() {
                           </label>
                         )}
 
+                        {cType === 'order_match' && (() => {
+                          const om = activeHotspot.public_config?.order_match || {
+                            mode: 'order' as const,
+                            items: [
+                              { id: 'p1', label: 'Paso 1' },
+                              { id: 'p2', label: 'Paso 2' },
+                              { id: 'p3', label: 'Paso 3' },
+                            ],
+                          };
+                          const items = om.items || [];
+                          return (
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-emerald-300">
+                                  🧩 {om.mode === 'match' ? 'Emparejar conceptos' : 'Ordenar pasos (orden correcto de arriba a abajo)'}:
+                                </span>
+                                {om.mode !== 'match' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const nextItems = [
+                                        ...items,
+                                        { id: `p${Date.now()}`, label: `Paso ${items.length + 1}` },
+                                      ];
+                                      updateHotspot(activeHotspot.id, {
+                                        challenge_type: 'order_match',
+                                        public_config: {
+                                          ...(activeHotspot.public_config || {}),
+                                          order_match: { ...om, mode: 'order', items: nextItems },
+                                        },
+                                      });
+                                      updateSecret(activeHotspot.id, {
+                                        solution_config: { ...sc, expected: nextItems.map((x) => x.id) },
+                                      });
+                                    }}
+                                    className="px-2 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[10px] font-bold cursor-pointer"
+                                  >
+                                    + Paso
+                                  </button>
+                                )}
+                              </div>
+                              {items.map((it, idx) => (
+                                <div key={it.id} className="flex items-center gap-1.5">
+                                  <span className="text-[10px] font-mono text-amber-300 w-4">{idx + 1}.</span>
+                                  <input
+                                    type="text"
+                                    value={it.label}
+                                    onChange={(e) => {
+                                      const nextItems = items.map((x, i) =>
+                                        i === idx ? { ...x, label: e.target.value } : x
+                                      );
+                                      updateHotspot(activeHotspot.id, {
+                                        public_config: {
+                                          ...(activeHotspot.public_config || {}),
+                                          order_match: { ...om, items: nextItems },
+                                        },
+                                      });
+                                      if (om.mode !== 'match') {
+                                        updateSecret(activeHotspot.id, {
+                                          solution_config: { ...sc, expected: nextItems.map((x) => x.id) },
+                                        });
+                                      }
+                                    }}
+                                    className="flex-1 px-2 py-1 rounded bg-slate-950 border border-white/15 text-white text-xs"
+                                  />
+                                  {om.mode !== 'match' && items.length > 2 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const nextItems = items.filter((_, i) => i !== idx);
+                                        updateHotspot(activeHotspot.id, {
+                                          public_config: {
+                                            ...(activeHotspot.public_config || {}),
+                                            order_match: { ...om, items: nextItems },
+                                          },
+                                        });
+                                        updateSecret(activeHotspot.id, {
+                                          solution_config: { ...sc, expected: nextItems.map((x) => x.id) },
+                                        });
+                                      }}
+                                      className="px-1.5 py-0.5 rounded bg-white/5 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 text-[10px] cursor-pointer"
+                                    >
+                                      ✕
+                                    </button>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        })()}
+
                         {cType === 'minigame' && (
                           <div className="grid grid-cols-2 gap-2">
                             <select

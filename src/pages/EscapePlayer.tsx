@@ -446,7 +446,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
 
     // Si ya fue resuelto y es un portal, navegar directamente
     if (hs.action_type === 'portal' || hs.action_type === 'clue' || hs.action_type === 'pickup' || hs.action_type === 'collab_gate') {
-      if (isDemo) {
+      if (isLocalPlay) {
         handleDemoInspect(hs);
         return;
       }
@@ -499,7 +499,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
 
   const handleSubmitChallenge = async (answer: Record<string, any>, usedItemId?: string | null) => {
     if (!activeChallengeHs || !run) return;
-    if (isDemo) {
+    if (isLocalPlay) {
       handleDemoSubmitChallenge(activeChallengeHs, answer);
       return;
     }
@@ -542,7 +542,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
 
   const handleRequestHint = async () => {
     if (!activeChallengeHs || !run) return;
-    if (isDemo) {
+    if (isLocalPlay) {
       const secret = localSecrets[activeChallengeHs.id];
       const existing = run.unlocked_hints[activeChallengeHs.id] || [];
       const nextHint = secret?.hints?.[existing.length];
