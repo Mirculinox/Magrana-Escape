@@ -274,6 +274,32 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
         setRoom(rm as EscapeRoom);
         setScenes((scs || []) as EscapeScene[]);
         setHotspots((hss || []) as EscapeHotspot[]);
+
+        // Recuperar automáticamente la partida si el alumno ya había entrado a este PIN desde este navegador
+        try {
+          const savedRaw = localStorage.getItem(`magrana_escape_resume_${cleanPin}`);
+          if (savedRaw) {
+            const saved = JSON.parse(savedRaw);
+            if (saved?.runKey && saved?.displayTeam) {
+              const { data: resumed, error: resErr } = await supabase.rpc('escape_join_session', {
+                p_pin_code: cleanPin,
+                p_run_key: String(saved.runKey),
+                p_team_name: String(saved.displayTeam),
+                p_members: Array.isArray(saved.members) ? saved.members : [],
+              });
+              if (!resErr && resumed?.run && active) {
+                if (resumed.session) setSession(resumed.session as EscapeSession);
+                if (resumed.room) setRoom(resumed.room as EscapeRoom);
+                setRun(resumed.run as EscapeRun);
+                setShowIntro(false);
+                setJoined(true);
+                showToast('✓ Partida recuperada: continuando por donde lo dejaste');
+              }
+            }
+          }
+        } catch {
+          // Si falla la recuperación automática, se muestra el formulario normal de entrada
+        }
       } catch (err: any) {
         if (active) setErrorMsg(err?.message || 'Error al cargar el Escape Room');
       } finally {
@@ -333,9 +359,10 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
         ? `${teamName.trim()} y ${partnerName.trim()}`
         : teamName.trim();
 
+      const runKey = `team:${normKey}:${deviceId}`;
       const { data, error } = await supabase.rpc('escape_join_session', {
         p_pin_code: cleanPin,
-        p_run_key: `team:${normKey}:${deviceId}`,
+        p_run_key: runKey,
         p_team_name: displayTeam,
         p_members: members,
       });
@@ -344,9 +371,22 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
         alert(error.message);
         return;
       }
+      try {
+        localStorage.setItem(
+          `magrana_escape_resume_${cleanPin}`,
+          JSON.stringify({ runKey, displayTeam, members })
+        );
+      } catch {
+        // ignore storage quota errors
+      }
+      const joinedRun = data.run as EscapeRun;
       setSession(data.session as EscapeSession);
       setRoom(data.room as EscapeRoom);
-      setRun(data.run as EscapeRun);
+      setRun(joinedRun);
+      if ((joinedRun.solved_hotspot_ids?.length || 0) > 0 || (joinedRun.inventory?.length || 0) > 0) {
+        setShowIntro(false);
+        showToast('✓ Partida recuperada: continuando por donde lo dejaste');
+      }
       setJoined(true);
     } finally {
       setJoining(false);
@@ -1132,6 +1172,9 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                               }
                               escapeSound.playClick();
                               setRun({ ...run, current_scene_id: sc.id });
+                              if (!isLocalPlay) {
+                                void supabase.from('escape_runs').update({ current_scene_id: sc.id }).eq('id', run.id);
+                              }
                             }}
                             className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 transition cursor-pointer ${
                               isCurrent
