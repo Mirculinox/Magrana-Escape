@@ -30,6 +30,21 @@ import type {
   RewardPayload,
 } from '../types/escape';
 
+function deepEqualJson(a: any, b: any): boolean {
+  if (a === b) return true;
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') {
+    return String(a ?? '') === String(b ?? '');
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((item, idx) => deepEqualJson(item, b[idx]));
+  }
+  const keysA = Object.keys(a).sort();
+  const keysB = Object.keys(b).sort();
+  if (keysA.length !== keysB.length) return false;
+  return keysA.every((k, idx) => k === keysB[idx] && deepEqualJson(a[k], b[k]));
+}
+
 function normalizeSpanish(s: string): string {
   return String(s || '')
     .trim()
@@ -388,7 +403,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
     } else if (hs.challenge_type === 'sequence') {
       ok = JSON.stringify(answer.sequence || []) === JSON.stringify(sol.sequence || []);
     } else if (hs.challenge_type === 'order_match') {
-      ok = JSON.stringify(answer.expected) === JSON.stringify(sol.expected);
+      ok = deepEqualJson(answer.expected, sol.expected);
     } else if (hs.challenge_type === 'item') {
       ok = answer.item_id === hs.required_item_id;
     } else if (hs.challenge_type === 'minigame') {

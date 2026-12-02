@@ -549,10 +549,26 @@ FORMATOS EXACTOS SEGÚN challenge_type (ÚSALOS TAL CUAL):
                 : { id: String(c?.id || `card_${i + 1}`), label: String(c?.label || c?.text || `Tarjeta ${i + 1}`) }
             );
             pubCfg.buckets = { categories: normCats, cards: normCards };
-            if (!solCfg.expected || typeof solCfg.expected !== 'object' || Array.isArray(solCfg.expected)) {
+            const resolveCatId = (rawVal: any): string => {
+              const s = String(rawVal || '').trim();
+              const byId = normCats.find((c: any) => c.id === s);
+              if (byId) return byId.id;
+              const byLabel = normCats.find((c: any) => c.label.trim().toLowerCase() === s.toLowerCase());
+              return byLabel ? byLabel.id : s;
+            };
+            if (solCfg.expected && typeof solCfg.expected === 'object' && !Array.isArray(solCfg.expected)) {
+              const cleaned: Record<string, string> = {};
+              for (const [k, v] of Object.entries(solCfg.expected)) {
+                cleaned[String(k)] = resolveCatId(v);
+              }
+              solCfg.expected = cleaned;
+            } else {
               const autoMap: Record<string, string> = {};
-              normCards.forEach((card: any, i: number) => {
-                if (normCats.length > 0) autoMap[card.id] = normCats[i % normCats.length].id;
+              rawCards.forEach((rawCard: any, i: number) => {
+                const cardId = normCards[i]?.id;
+                if (!cardId || normCats.length === 0) return;
+                const inlineCat = rawCard?.category_id ?? rawCard?.bucket_id ?? rawCard?.category;
+                autoMap[cardId] = inlineCat ? resolveCatId(inlineCat) : normCats[i % normCats.length].id;
               });
               solCfg.expected = autoMap;
             }
