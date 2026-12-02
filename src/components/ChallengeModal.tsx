@@ -289,7 +289,7 @@ export default function ChallengeModal({
               {shuffledQuiz.map((q, qIdx) => (
                 <div key={q.id || qIdx} className="space-y-2 p-3.5 rounded-2xl bg-black/30 border border-white/10">
                   <p className="text-xs sm:text-sm font-extrabold text-white">
-                    {qIdx + 1}. {q.question}
+                    {qIdx + 1}. {q.question || (q as any).text || (q as any).enunciado || (q as any).pregunta || (q as any).prompt || (q as any).title || ''}
                   </p>
                   <div className="space-y-1.5">
                     {q.shuffledOptions.map((opt) => {

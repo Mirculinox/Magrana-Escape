@@ -1166,7 +1166,13 @@ export default function RoomEditor() {
                           const questions = activeHotspot.public_config?.questions?.length
                             ? activeHotspot.public_config.questions.map((q: any, i: number) => ({
                                 id: q.id || `q_${i + 1}`,
-                                question: q.question || q.text || `Pregunta ${i + 1}`,
+                                question:
+                                  q.question ||
+                                  q.text ||
+                                  q.enunciado ||
+                                  q.pregunta ||
+                                  q.prompt ||
+                                  `Pregunta ${i + 1}`,
                                 options: Array.isArray(q.options) && q.options.length > 0
                                   ? q.options
                                   : ['Opción A', 'Opción B', 'Opción C', 'Opción D'],

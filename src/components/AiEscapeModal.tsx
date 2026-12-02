@@ -277,7 +277,16 @@ FORMATOS EXACTOS SEGÚN challenge_type (ÚSALOS TAL CUAL):
             pubCfg.questions = [
               {
                 id: 'q1',
-                question: String(pubCfg.question || pubCfg.prompt || hs.title || 'Pregunta'),
+                question: String(
+                  pubCfg.question ||
+                    pubCfg.text ||
+                    pubCfg.enunciado ||
+                    pubCfg.pregunta ||
+                    pubCfg.prompt ||
+                    hs.question ||
+                    hs.title ||
+                    'Pregunta'
+                ),
                 options: pubCfg.options.map(String),
               },
             ];
@@ -285,7 +294,16 @@ FORMATOS EXACTOS SEGÚN challenge_type (ÚSALOS TAL CUAL):
           if (Array.isArray(pubCfg.questions)) {
             pubCfg.questions = pubCfg.questions.map((q: any, qIdx: number) => ({
               id: String(q?.id || `q${qIdx + 1}`),
-              question: String(q?.question || q?.text || q?.prompt || `Pregunta ${qIdx + 1}`),
+              question: String(
+                q?.question ||
+                  q?.text ||
+                  q?.enunciado ||
+                  q?.pregunta ||
+                  q?.statement ||
+                  q?.prompt ||
+                  q?.title ||
+                  `Pregunta ${qIdx + 1}`
+              ),
               options: Array.isArray(q?.options) ? q.options.map(String) : ['Opción A', 'Opción B', 'Opción C', 'Opción D'],
             }));
           }
