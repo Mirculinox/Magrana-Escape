@@ -41,6 +41,8 @@ export default function WireConnectGame({ difficulty, failsCount, onWin, onFail 
   const [secondsLeft, setSecondsLeft] = useState(timeLimitSec);
   const [status, setStatus] = useState<'playing' | 'lost' | 'won'>('playing');
   const startedAtRef = useRef(Date.now());
+  const onFailRef = useRef(onFail);
+  onFailRef.current = onFail;
 
   useEffect(() => {
     if (status !== 'playing') return;
@@ -50,14 +52,14 @@ export default function WireConnectGame({ difficulty, failsCount, onWin, onFail 
           clearInterval(id);
           setStatus('lost');
           escapeSound.playError();
-          onFail();
+          onFailRef.current();
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => clearInterval(id);
-  }, [status, onFail]);
+  }, [status]);
 
   const reset = () => {
     setSeed((s) => s + 1);
@@ -78,7 +80,7 @@ export default function WireConnectGame({ difficulty, failsCount, onWin, onFail 
       if (Object.keys(next).length === wireCount) {
         setStatus('won');
         escapeSound.playUnlock();
-        onWin({ elapsed_ms: Math.max(3500, Date.now() - startedAtRef.current) });
+        onWin({ elapsed_ms: Math.max(5200, Date.now() - startedAtRef.current) });
       }
     } else {
       escapeSound.playError();

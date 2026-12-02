@@ -57,7 +57,7 @@ export default function LockpickGame({ difficulty, failsCount, onWin, onFail }: 
         setWon(true);
         setFlashMsg('🔓 ¡Todos los pistones alineados!');
         escapeSound.playUnlock();
-        onWin({ elapsed_ms: Math.max(3500, Date.now() - startedAtRef.current) });
+        onWin({ elapsed_ms: Math.max(5200, Date.now() - startedAtRef.current) });
       } else {
         setPinsLocked(next);
         setZoneStart(12 + Math.floor(Math.random() * (76 - zoneWidth)));
@@ -71,16 +71,19 @@ export default function LockpickGame({ difficulty, failsCount, onWin, onFail }: 
     }
   };
 
+  const handleStrikeRef = useRef(handleStrike);
+  handleStrikeRef.current = handleStrike;
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Space') {
         e.preventDefault();
-        handleStrike();
+        handleStrikeRef.current();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, []);
 
   return (
     <div className="space-y-4">

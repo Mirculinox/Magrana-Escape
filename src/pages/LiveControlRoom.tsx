@@ -114,6 +114,13 @@ export default function LiveControlRoom() {
           setSession(payload.new as EscapeSession);
         }
       )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'escape_attempt_logs', filter: `session_id=eq.${sessionId}` },
+        (payload) => {
+          setLogs((prev) => [payload.new as AttemptLogRow, ...prev.slice(0, 299)]);
+        }
+      )
       .subscribe();
 
     const tick = setInterval(() => setNowMs(Date.now()), 5000);
@@ -123,10 +130,12 @@ export default function LiveControlRoom() {
     };
   }, [sessionId]);
 
-  const totalChallenges = useMemo(
-    () => Math.max(1, hotspots.filter((h) => h.action_type === 'challenge' || h.action_type === 'exit').length),
+  const challengeIdSet = useMemo(
+    () => new Set(hotspots.filter((h) => h.action_type === 'challenge' || h.action_type === 'exit').map((h) => h.id)),
     [hotspots]
   );
+
+  const totalChallenges = Math.max(1, challengeIdSet.size);
 
   const sceneById = useMemo(() => {
     const m = new Map<string, EscapeScene>();
@@ -198,8 +207,9 @@ export default function LiveControlRoom() {
     if (!session?.edukard_room_id) return;
     const baseCoins = Math.max(5, Number(room?.grading_config?.edukard_coins_reward ?? 25));
     const coins = runItem.status === 'escaped' ? baseCoins : Math.max(5, Math.round(baseCoins * 0.6));
+    let hadError = false;
     for (const m of runItem.members || []) {
-      await supabase.rpc('edukard_award_coins', {
+      const { error } = await supabase.rpc('edukard_award_coins', {
         p_room_id: session.edukard_room_id,
         p_student_key: m.student_key,
         p_student_name: m.name,
@@ -209,6 +219,14 @@ export default function LiveControlRoom() {
         p_note: `Magrana Escape: ${room?.title || 'Escape Room'}`,
         p_magrana_student_id: m.magrana_student_id || null,
       });
+      if (error) {
+        hadError = true;
+        console.error('[Escape Edukard] award error:', error);
+      }
+    }
+    if (hadError) {
+      showToast('No se pudieron enviar algunas monedas a Edukard. Revisa la sala vinculada.');
+      return;
     }
     await supabase.from('escape_runs').update({ edukard_rewarded: true }).eq('id', runItem.id);
     setRuns((prev) => prev.map((r) => (r.id === runItem.id ? { ...r, edukard_rewarded: true } : r)));
@@ -303,7 +321,8 @@ export default function LiveControlRoom() {
 
         <div className="max-w-6xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {runs.map((r) => {
-            const pct = Math.min(100, Math.round((r.solved_hotspot_ids.length / totalChallenges) * 100));
+            const solvedChallenges = r.solved_hotspot_ids.filter((id) => challengeIdSet.has(id)).length;
+            const pct = Math.min(100, Math.round((solvedChallenges / totalChallenges) * 100));
             return (
               <div key={r.id} className={`p-5 rounded-2xl border space-y-2.5 ${skinMeta.panelBg} ${skinMeta.panelBorder}`}>
                 <div className="flex items-center justify-between gap-2">
@@ -524,9 +543,10 @@ export default function LiveControlRoom() {
             ) : (
               <div className="space-y-2.5">
                 {runs.map((r) => {
-                  const pct = Math.min(100, Math.round((r.solved_hotspot_ids.length / totalChallenges) * 100));
+                  const solvedChallenges = r.solved_hotspot_ids.filter((id) => challengeIdSet.has(id)).length;
+                  const pct = Math.min(100, Math.round((solvedChallenges / totalChallenges) * 100));
                   const minutesIdle = Math.floor((nowMs - new Date(r.started_at).getTime()) / 60000);
-                  const isStuck = r.status === 'in_progress' && minutesIdle >= 6 && r.solved_hotspot_ids.length === 0;
+                  const isStuck = r.status === 'in_progress' && minutesIdle >= 6 && solvedChallenges === 0;
                   const isSuspect = suspectRunIds.has(r.id);
 
                   return (

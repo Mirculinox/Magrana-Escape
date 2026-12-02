@@ -25,6 +25,7 @@ interface ChallengeModalProps {
   hotspot: EscapeHotspot;
   skin: ThemeSkin;
   inventory: InventoryItem[];
+  initialItemId?: string | null;
   unlockedHints: UnlockedHint[];
   cooldownUntilIso?: string | null;
   minigameFails?: number;
@@ -47,6 +48,7 @@ export default function ChallengeModal({
   hotspot,
   skin,
   inventory,
+  initialItemId,
   unlockedHints,
   cooldownUntilIso,
   minigameFails = 0,
@@ -77,9 +79,26 @@ export default function ChallengeModal({
     return () => clearInterval(id);
   }, [cooldownUntilIso]);
 
-  // 1. Numeric state
-  const digitCount = Math.max(2, Math.min(8, Number(cfg.digits) || 4));
+  // 1. Numeric state (soporta hasta 10 dígitos y teclado directo)
+  const digitCount = Math.max(2, Math.min(10, Number(cfg.digits) || 4));
   const [digits, setDigits] = useState<number[]>(() => Array(digitCount).fill(0));
+  const [activeDigitIdx, setActiveDigitIdx] = useState(0);
+
+  useEffect(() => {
+    if (cType !== 'numeric') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key >= '0' && e.key <= '9') {
+        const val = Number(e.key);
+        setDigits((prev) => prev.map((d, i) => (i === activeDigitIdx ? val : d)));
+        setActiveDigitIdx((idx) => Math.min(digitCount - 1, idx + 1));
+      } else if (e.key === 'Backspace') {
+        setDigits((prev) => prev.map((d, i) => (i === activeDigitIdx ? 0 : d)));
+        setActiveDigitIdx((idx) => Math.max(0, idx - 1));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [cType, activeDigitIdx, digitCount]);
 
   // 2. Word state
   const [wordInput, setWordInput] = useState('');
@@ -99,8 +118,8 @@ export default function ChallengeModal({
   }, [hotspot.id]);
   const [quizSelected, setQuizSelected] = useState<Record<number, number>>({});
 
-  // 4. Item state
-  const [pickedItemId, setPickedItemId] = useState<string>('');
+  // 4. Item state (preselecciona el objeto activo del inventario si lo hay)
+  const [pickedItemId, setPickedItemId] = useState<string>(() => initialItemId || '');
 
   // 5. Sequence state
   const seqLength = Math.max(2, Math.min(8, Number(cfg.sequence_length) || 4));
@@ -165,6 +184,7 @@ export default function ChallengeModal({
       onSubmit({ sequence: seqTokens });
     } else if (cType === 'order_match') {
       if (omCfg?.mode === 'match') {
+        if (Object.keys(matchPairs).length < shuffledMatchLeft.length) return;
         onSubmit({ expected: matchPairs });
       } else {
         onSubmit({ expected: orderList.map((it) => it.id) });

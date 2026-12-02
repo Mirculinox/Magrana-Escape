@@ -1711,20 +1711,39 @@ export default function RoomEditor() {
                     />
                   </div>
 
-                  {/* Pista progresiva 1 */}
-                  <div className="p-3 rounded-xl bg-slate-950/60 border border-white/10 space-y-1.5 text-xs">
-                    <span className="font-black text-amber-300 block">💡 Pista progresiva (Nivel 1)</span>
+                  {/* Pistas progresivas (conserva Nivel 2+ al editar Nivel 1) */}
+                  <div className="p-3 rounded-xl bg-slate-950/60 border border-white/10 space-y-2 text-xs">
+                    <span className="font-black text-amber-300 block">💡 Pistas progresivas</span>
                     <input
                       type="text"
                       value={activeSecret.hints?.[0]?.text || ''}
                       onChange={(e) => {
                         const txt = e.target.value;
-                        updateSecret(activeHotspot.id, {
-                          hints: txt.trim() ? [{ level: 1, text: txt }] : [],
-                        });
+                        const rest = (activeSecret.hints || []).slice(1);
+                        const nextHints = txt.trim()
+                          ? [{ level: 1, text: txt }, ...rest]
+                          : rest;
+                        updateSecret(activeHotspot.id, { hints: nextHints });
                       }}
-                      placeholder="Ayuda sutil si el alumno se atasca..."
+                      placeholder="Pista nivel 1 (ayuda sutil)..."
                       className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-white"
+                    />
+                    <input
+                      type="text"
+                      value={activeSecret.hints?.[1]?.text || ''}
+                      onChange={(e) => {
+                        const txt = e.target.value;
+                        const first = activeSecret.hints?.[0] || { level: 1, text: '' };
+                        const rest = (activeSecret.hints || []).slice(2);
+                        const nextHints = [
+                          ...(first.text.trim() ? [first] : []),
+                          ...(txt.trim() ? [{ level: 2, text: txt }] : []),
+                          ...rest,
+                        ];
+                        updateSecret(activeHotspot.id, { hints: nextHints });
+                      }}
+                      placeholder="Pista nivel 2 (opcional, más directa)..."
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-slate-200"
                     />
                   </div>
                 </>

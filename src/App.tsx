@@ -16,7 +16,7 @@ export default function App() {
           <Route path="/teacher" element={<TeacherDashboard />} />
           <Route path="/editor/:roomId" element={<RoomEditor />} />
           <Route path="/session/:sessionId" element={<LiveControlRoom />} />
-          <Route path="/preview/:roomId" element={<EscapePlayer isDemo={true} />} />
+          <Route path="/preview/:roomId" element={<EscapePlayer isDemo={false} />} />
           <Route path="/demo" element={<EscapePlayer isDemo={true} />} />
           <Route path="/minigames" element={<MinigamesPlayground />} />
           <Route path="/play/:pin" element={<EscapePlayer isDemo={false} />} />

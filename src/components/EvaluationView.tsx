@@ -208,8 +208,9 @@ export default function EvaluationView({ teacherId, rooms, controlClasses }: Eva
     if (!session.edukard_room_id) return;
     const baseCoins = Math.max(5, Number(room?.grading_config?.edukard_coins_reward ?? 25));
     const coins = run.status === 'escaped' ? baseCoins : Math.max(5, Math.round(baseCoins * 0.6));
+    let hadError = false;
     for (const m of run.members || []) {
-      await supabase.rpc('edukard_award_coins', {
+      const { error } = await supabase.rpc('edukard_award_coins', {
         p_room_id: session.edukard_room_id,
         p_student_key: m.student_key,
         p_student_name: m.name,
@@ -219,6 +220,14 @@ export default function EvaluationView({ teacherId, rooms, controlClasses }: Eva
         p_note: `Magrana Escape: ${room?.title || 'Escape Room'}`,
         p_magrana_student_id: m.magrana_student_id || null,
       });
+      if (error) {
+        hadError = true;
+        console.error('[Escape Eval Edukard] award error:', error);
+      }
+    }
+    if (hadError) {
+      showToast('Error al enviar monedas a Edukard. Comprueba la sala vinculada.');
+      return;
     }
     await supabase.from('escape_runs').update({ edukard_rewarded: true }).eq('id', run.id);
     setRuns((prev) => prev.map((r) => (r.id === run.id ? { ...r, edukard_rewarded: true } : r)));

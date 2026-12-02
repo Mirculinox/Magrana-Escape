@@ -21,25 +21,39 @@ export default function SimonSaysGame({ difficulty, failsCount, onWin, onFail }:
   const [inputIdx, setInputIdx] = useState(0);
   const [litPad, setLitPad] = useState<number | null>(null);
   const startedAtRef = useRef(Date.now());
+  const timeoutsRef = useRef<number[]>([]);
+
+  const clearAllTimeouts = () => {
+    timeoutsRef.current.forEach((id) => window.clearTimeout(id));
+    timeoutsRef.current = [];
+  };
 
   const playSequence = (seq: number[]) => {
+    clearAllTimeouts();
     setPhase('showing');
     setInputIdx(0);
     seq.forEach((padId, idx) => {
-      setTimeout(() => {
-        setLitPad(padId);
-        escapeSound.playClick();
-      }, idx * stepMs + 250);
-      setTimeout(() => {
-        setLitPad(null);
-      }, idx * stepMs + 250 + Math.round(stepMs * 0.62));
+      timeoutsRef.current.push(
+        window.setTimeout(() => {
+          setLitPad(padId);
+          escapeSound.playClick();
+        }, idx * stepMs + 250)
+      );
+      timeoutsRef.current.push(
+        window.setTimeout(() => {
+          setLitPad(null);
+        }, idx * stepMs + 250 + Math.round(stepMs * 0.62))
+      );
     });
-    setTimeout(() => {
-      setPhase('input');
-    }, seq.length * stepMs + 320);
+    timeoutsRef.current.push(
+      window.setTimeout(() => {
+        setPhase('input');
+      }, seq.length * stepMs + 320)
+    );
   };
 
   const startGame = () => {
+    clearAllTimeouts();
     startedAtRef.current = Date.now();
     const first = [Math.floor(Math.random() * 4)];
     setSequence(first);
@@ -47,7 +61,10 @@ export default function SimonSaysGame({ difficulty, failsCount, onWin, onFail }:
   };
 
   useEffect(() => {
-    return () => setLitPad(null);
+    return () => {
+      clearAllTimeouts();
+      setLitPad(null);
+    };
   }, []);
 
   const handlePadClick = (padId: number) => {
@@ -68,7 +85,7 @@ export default function SimonSaysGame({ difficulty, failsCount, onWin, onFail }:
       if (sequence.length >= totalRounds) {
         setPhase('won');
         escapeSound.playUnlock();
-        onWin({ elapsed_ms: Math.max(3500, Date.now() - startedAtRef.current) });
+        onWin({ elapsed_ms: Math.max(5200, Date.now() - startedAtRef.current) });
       } else {
         const nextSeq = [...sequence, Math.floor(Math.random() * 4)];
         setSequence(nextSeq);

@@ -5,6 +5,10 @@ import { isAdaptiveAssistActive, type MinigameProps } from './types';
 
 export default function VirusDodgeGame({ difficulty, failsCount, onWin, onFail }: MinigameProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const onWinRef = useRef(onWin);
+  const onFailRef = useRef(onFail);
+  onWinRef.current = onWin;
+  onFailRef.current = onFail;
   const assist = isAdaptiveAssistActive(failsCount);
 
   const baseDuration = difficulty === 'easy' ? 16 : difficulty === 'hard' ? 24 : 20;
@@ -93,7 +97,7 @@ export default function VirusDodgeGame({ difficulty, failsCount, onWin, onFail }
           s.running = false;
           setPhase('lost');
           escapeSound.playError();
-          onFail();
+          onFailRef.current();
           return;
         }
       }
@@ -131,7 +135,7 @@ export default function VirusDodgeGame({ difficulty, failsCount, onWin, onFail }
         s.running = false;
         setPhase('won');
         escapeSound.playUnlock();
-        onWin({ elapsed_ms: Date.now() - s.startedAt });
+        onWinRef.current({ elapsed_ms: Math.max(5200, Date.now() - s.startedAt) });
         return;
       }
 
@@ -144,7 +148,7 @@ export default function VirusDodgeGame({ difficulty, failsCount, onWin, onFail }
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [phase, targetSec, spawnRate, fallSpeed, onFail, onWin]);
+  }, [phase, targetSec, spawnRate, fallSpeed]);
 
   const moveToPointer = (clientX: number) => {
     const canvas = canvasRef.current;

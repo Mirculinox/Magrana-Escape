@@ -64,7 +64,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
     () => searchParams.get('guest_name')?.trim() || localStorage.getItem('magrana_escape_team') || ''
   );
   const [partnerName, setPartnerName] = useState('');
-  const [joined, setJoined] = useState(isDemo);
+  const [joined, setJoined] = useState(isLocalPlay);
   const [joining, setJoining] = useState(false);
 
   // Core state
@@ -245,11 +245,12 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
     };
   }, [isDemo, session?.id]);
 
-  // Clock tick every second
+  // Clock tick every second (se detiene si el docente pausa la sesión)
   useEffect(() => {
+    if (session?.status === 'paused') return;
     const id = setInterval(() => setNowTick(Date.now()), 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [session?.status]);
 
   const handleJoinRealSession = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -257,11 +258,16 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
     setJoining(true);
     try {
       localStorage.setItem('magrana_escape_team', teamName.trim());
+      let deviceId = localStorage.getItem('magrana_escape_device_id');
+      if (!deviceId) {
+        deviceId = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random())).replace(/-/g, '').slice(0, 8);
+        localStorage.setItem('magrana_escape_device_id', deviceId);
+      }
       const normKey = normalizeSpanish(teamName);
       const members = [
-        { student_key: `guest:${normKey}`, name: teamName.trim() },
+        { student_key: `guest:${normKey}:${deviceId}`, name: teamName.trim() },
         ...(partnerName.trim()
-          ? [{ student_key: `guest:${normalizeSpanish(partnerName)}`, name: partnerName.trim() }]
+          ? [{ student_key: `guest:${normalizeSpanish(partnerName)}:${deviceId}`, name: partnerName.trim() }]
           : []),
       ];
       const displayTeam = partnerName.trim()
@@ -270,7 +276,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
 
       const { data, error } = await supabase.rpc('escape_join_session', {
         p_pin_code: cleanPin,
-        p_run_key: `team:${normKey}`,
+        p_run_key: `team:${normKey}:${deviceId}`,
         p_team_name: displayTeam,
         p_members: members,
       });
@@ -370,7 +376,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
     let ok = false;
 
     if (hs.challenge_type === 'numeric') {
-      ok = String(answer.code || '').replace(/\D/g, '') === String(sol.code || '');
+      ok = String(answer.code || '').replace(/\D/g, '') === String(sol.code || '').replace(/\D/g, '');
     } else if (hs.challenge_type === 'word') {
       const norm = normalizeSpanish(answer.word || '');
       ok = (sol.accepted_words || []).some((w: string) => normalizeSpanish(w) === norm);
@@ -406,7 +412,9 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
       : [...run.solved_hotspot_ids, hs.id];
     const escaped = hs.action_type === 'exit';
 
-    const evalHotspots = hotspots.filter((h) => h.action_type === 'challenge' || h.action_type === 'exit');
+    const evalHotspots = hotspots.filter(
+      (h) => (h.action_type === 'challenge' || h.action_type === 'exit') && h.challenge_type !== 'minigame'
+    );
     const solvedEval = evalHotspots.filter((h) => nextSolved.includes(h.id)).length;
     const maxScore = room.grading_config.max_score || 10;
     const bonus = room.grading_config.escape_bonus || 1;
@@ -440,8 +448,21 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
     }
   };
 
+  const isPaused = session?.status === 'paused';
+  const isTimedOut =
+    Boolean(run && run.status !== 'escaped') &&
+    ((remainingSeconds !== null && remainingSeconds <= 0) || run?.status === 'timeout');
+
   const handleHotspotClick = async (hs: EscapeHotspot) => {
     if (!run) return;
+    if (isPaused) {
+      showToast('⏸️ La sesión está en pausa por el docente.');
+      return;
+    }
+    if (isTimedOut) {
+      showToast('⏰ El tiempo se ha agotado.');
+      return;
+    }
     const solved = run.solved_hotspot_ids.includes(hs.id);
 
     // Si ya fue resuelto y es un portal, navegar directamente
@@ -803,8 +824,42 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
           </div>
         )}
 
-        {/* Pantalla de Victoria */}
-        {run?.status === 'escaped' ? (
+        {/* Pantalla de Victoria o Tiempo Agotado */}
+        {isTimedOut ? (
+          <div className={`rounded-3xl border p-8 text-center space-y-5 shadow-2xl ${skinMeta.panelBg} ${skinMeta.panelBorder}`}>
+            <div className="w-16 h-16 rounded-2xl bg-rose-500/20 border border-rose-400/40 text-rose-300 flex items-center justify-center mx-auto">
+              <Clock className="w-9 h-9" />
+            </div>
+            <div className="space-y-2 max-w-xl mx-auto">
+              <h2 className="text-2xl sm:text-3xl font-black text-white">⏰ Tiempo agotado</h2>
+              <p className="text-sm opacity-85 leading-relaxed">
+                {room.timeout_story || 'El tiempo ha terminado antes de abrir la salida final. ¡Buen intento!'}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-2xl mx-auto">
+              <div className="p-3.5 rounded-2xl bg-black/35 border border-white/10">
+                <div className="text-[10px] uppercase font-bold opacity-60">Equipo</div>
+                <div className="text-sm font-black text-white mt-0.5 truncate">{run?.team_name}</div>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-black/35 border border-white/10">
+                <div className="text-[10px] uppercase font-bold opacity-60">Hitos resueltos</div>
+                <div className="text-lg font-black text-emerald-300 mt-0.5">{run?.solved_hotspot_ids.length || 0}</div>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-black/35 border border-white/10">
+                <div className="text-[10px] uppercase font-bold opacity-60">Pistas</div>
+                <div className="text-lg font-black text-amber-300 mt-0.5">{run?.hints_used_count || 0}</div>
+              </div>
+              {room.grading_mode === 'graded' && run && run.score !== null && (
+                <div className="p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-400/40">
+                  <div className="text-[10px] uppercase font-bold text-emerald-300">Nota alcanzada</div>
+                  <div className="text-xl font-black text-emerald-300 mt-0.5">
+                    {run.score} / {room.grading_config.max_score}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : run?.status === 'escaped' ? (
           <div className={`rounded-3xl border p-8 text-center space-y-5 shadow-2xl ${skinMeta.panelBg} ${skinMeta.panelBorder}`}>
             <div className="w-16 h-16 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center mx-auto">
               <Trophy className="w-9 h-9" />
@@ -925,6 +980,28 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                 )}
               </div>
 
+              {/* Cuaderno de pistas descubiertas */}
+              {run && Object.values(run.unlocked_rewards || {}).some((rw) => rw?.clue_text) && (
+                <div className={`rounded-2xl border p-4 space-y-2.5 ${skinMeta.panelBg} ${skinMeta.panelBorder}`}>
+                  <h3 className="text-xs font-black uppercase tracking-wider flex items-center gap-1.5 text-white">
+                    <Lightbulb className="w-4 h-4 text-amber-400" />
+                    <span>Cuaderno de pistas</span>
+                  </h3>
+                  <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                    {Object.entries(run.unlocked_rewards || {})
+                      .filter(([, rw]) => Boolean(rw?.clue_text))
+                      .map(([hsId, rw]) => (
+                        <div
+                          key={hsId}
+                          className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-400/25 text-[11px] text-amber-100 leading-snug"
+                        >
+                          {rw.clue_text}
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
+
               {/* Mapa de salas principales */}
               {mainRooms.length > 1 && (() => {
                 const solvedSet = new Set(run?.solved_hotspot_ids || []);
@@ -1032,6 +1109,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
           hotspot={activeChallengeHs}
           skin={room.theme_skin}
           inventory={run.inventory}
+          initialItemId={selectedItemId}
           unlockedHints={run.unlocked_hints?.[activeChallengeHs.id] || []}
           cooldownUntilIso={run.cooldown_until?.[activeChallengeHs.id] || null}
           minigameFails={run.minigame_fails?.[activeChallengeHs.id] || 0}

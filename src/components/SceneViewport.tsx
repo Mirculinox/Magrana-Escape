@@ -173,11 +173,10 @@ export default function SceneViewport({
             if (e.touches[0]) updatePointerFromClient(e.touches[0].clientX, e.touches[0].clientY, true);
           }}
           style={{
-            transform: zoom > 1 ? `scale(${zoom})` : undefined,
-            transformOrigin: 'top left',
+            width: zoom > 1 ? `${zoom * 100}%` : '100%',
           }}
-          className={`relative w-full aspect-video select-none overflow-hidden transition-transform duration-200 ${
-            isDarkMode || isUvMode ? 'cursor-crosshair' : ''
+          className={`relative aspect-video select-none overflow-hidden transition-all duration-200 ${
+            isDarkMode || isUvMode ? 'cursor-crosshair touch-none' : ''
           }`}
         >
           {/* Fondo de escena (imagen WebP o arquitectura estilizada por skin) */}
