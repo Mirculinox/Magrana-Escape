@@ -503,11 +503,16 @@ export default function RoomEditor() {
             </div>
 
             <Link
-              to={`/preview/${room.id}`}
-              className="px-3.5 py-1.5 rounded-xl bg-[#78350F] hover:bg-[#0D9488] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
+              to={`/preview/${room.id}${activeScene ? `?sceneId=${activeScene.id}` : ''}`}
+              title={
+                activeScene
+                  ? `Probar desde «${activeScene.title}» con los objetos y pistas de salas anteriores`
+                  : 'Probar Escape Room'
+              }
+              className="px-3.5 py-1.5 rounded-xl bg-[#78350F] hover:bg-[#5C280B] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
             >
               <Gamepad2 className="w-3.5 h-3.5" />
-              <span>Probar</span>
+              <span>{activeScene && !activeScene.is_start ? 'Probar esta sala' : 'Probar'}</span>
             </Link>
           </div>
         </div>

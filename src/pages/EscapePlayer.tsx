@@ -155,15 +155,59 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
           return;
         }
         const scList = (scs || []) as EscapeScene[];
+        const hsList = (hss || []) as EscapeHotspot[];
         const secMap: Record<string, any> = {};
         (secs || []).forEach((s: any) => {
           secMap[s.hotspot_id] = s;
         });
         setRoom(rm as EscapeRoom);
         setScenes(scList);
-        setHotspots((hss || []) as EscapeHotspot[]);
+        setHotspots(hsList);
         setLocalSecrets(secMap);
-        const startSc = scList.find((s) => s.is_start && !s.parent_scene_id) || scList[0];
+
+        const defaultStartSc = scList.find((s) => s.is_start && !s.parent_scene_id) || scList[0];
+        const requestedSceneId = searchParams.get('sceneId');
+        const targetSc = (requestedSceneId && scList.find((s) => s.id === requestedSceneId)) || defaultStartSc;
+
+        // Si el docente entra a probar desde una sala posterior (ej. Habitación 3),
+        // precargamos como resueltos los hotspots de las salas anteriores junto con sus objetos e pistas.
+        const initialInventory: Array<{ id: string; name: string; icon: string; description: string }> = [];
+        const initialSolvedIds: string[] = [];
+        const initialRewards: Record<string, RewardPayload> = {};
+
+        if (targetSc && defaultStartSc && targetSc.id !== defaultStartSc.id) {
+          const targetMain = targetSc.parent_scene_id
+            ? scList.find((s) => s.id === targetSc.parent_scene_id) || targetSc
+            : targetSc;
+          const mainOrdered = scList.filter((s) => !s.parent_scene_id);
+          const targetMainIdx = mainOrdered.findIndex((s) => s.id === targetMain.id);
+
+          if (targetMainIdx > 0) {
+            const priorMainIds = new Set(mainOrdered.slice(0, targetMainIdx).map((s) => s.id));
+            const priorSceneIds = new Set(
+              scList
+                .filter((s) => priorMainIds.has(s.id) || (s.parent_scene_id && priorMainIds.has(s.parent_scene_id)))
+                .map((s) => s.id)
+            );
+            const seenItemIds = new Set<string>();
+            hsList.forEach((hs) => {
+              if (!priorSceneIds.has(hs.scene_id)) return;
+              initialSolvedIds.push(hs.id);
+              const rw = secMap[hs.id]?.reward_payload as RewardPayload | undefined;
+              if (rw) {
+                if (rw.message || rw.clue_text || rw.grant_item) {
+                  initialRewards[hs.id] = rw;
+                }
+                if (rw.grant_item && rw.grant_item.id && !seenItemIds.has(rw.grant_item.id)) {
+                  seenItemIds.add(rw.grant_item.id);
+                  initialInventory.push(rw.grant_item);
+                }
+              }
+            });
+          }
+          setShowIntro(false);
+        }
+
         setRun({
           id: 'preview-run',
           session_id: 'preview-session',
@@ -172,11 +216,11 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
           team_name: 'Prueba Docente',
           assigned_role_key: null,
           members: [{ student_key: 'preview', name: 'Docente' }],
-          current_scene_id: startSc?.id || null,
-          inventory: [],
-          solved_hotspot_ids: [],
-          inspected_hotspot_ids: [],
-          unlocked_rewards: {},
+          current_scene_id: targetSc?.id || null,
+          inventory: initialInventory,
+          solved_hotspot_ids: initialSolvedIds,
+          inspected_hotspot_ids: initialSolvedIds,
+          unlocked_rewards: initialRewards,
           unlocked_hints: {},
           hints_used_count: 0,
           wrong_attempts_count: 0,
