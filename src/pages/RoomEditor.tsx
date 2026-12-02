@@ -2435,25 +2435,26 @@ export default function RoomEditor() {
             </div>
 
             {/* Narrativa y Escena Final (Cierre) */}
-            <div className="pt-4 border-t border-white/10 space-y-3 text-xs">
+            <div className="pt-4 border-t border-white/10 space-y-4 text-xs">
               <h3 className="text-sm font-black text-amber-300">🎬 Narrativa y Escena Final (Cierre de la historia)</h3>
-              <label className="block space-y-1 font-bold text-slate-300">
+              <label className="block space-y-1.5 font-bold text-slate-300">
                 <span>Historia inicial (al empezar el Escape Room)</span>
                 <textarea
-                  rows={2}
+                  rows={5}
                   value={room.intro_story || ''}
                   onChange={(e) => setRoom({ ...room, intro_story: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white"
+                  placeholder="Escribe la introducción inmersiva que leerá el alumnado antes de entrar..."
+                  className="w-full min-h-[120px] resize-y px-4 py-3 rounded-xl bg-slate-950 border border-white/15 text-sm leading-relaxed text-white focus:outline-none focus:border-amber-400"
                 />
               </label>
-              <label className="block space-y-1 font-bold text-slate-300">
+              <label className="block space-y-1.5 font-bold text-slate-300">
                 <span>Historia final / Desenlace (diapositiva de cierre al escapar)</span>
                 <textarea
-                  rows={3}
+                  rows={6}
                   value={room.victory_story || ''}
                   onChange={(e) => setRoom({ ...room, victory_story: e.target.value })}
                   placeholder="Cuenta cómo termina la aventura cuando logran abrir la última puerta..."
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-emerald-400/35 text-white"
+                  className="w-full min-h-[140px] resize-y px-4 py-3 rounded-xl bg-slate-950 border border-emerald-400/35 text-sm leading-relaxed text-white focus:outline-none focus:border-emerald-400"
                 />
               </label>
               <div className="flex flex-wrap items-center gap-2">
@@ -2502,13 +2503,14 @@ export default function RoomEditor() {
                   />
                 </div>
               )}
-              <label className="block space-y-1 font-bold text-slate-300">
+              <label className="block space-y-1.5 font-bold text-slate-300">
                 <span>Mensaje si se agota el tiempo</span>
                 <textarea
-                  rows={2}
+                  rows={4}
                   value={room.timeout_story || ''}
                   onChange={(e) => setRoom({ ...room, timeout_story: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white"
+                  placeholder="Mensaje narrativo que aparece si el cronómetro llega a 00:00..."
+                  className="w-full min-h-[100px] resize-y px-4 py-3 rounded-xl bg-slate-950 border border-white/15 text-sm leading-relaxed text-white focus:outline-none focus:border-amber-400"
                 />
               </label>
             </div>
