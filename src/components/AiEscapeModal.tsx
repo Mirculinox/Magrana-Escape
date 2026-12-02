@@ -3,6 +3,7 @@ import { Check, Copy, Sparkles, Upload, X } from 'lucide-react';
 import { supabase } from '../utils/supabase';
 import { THEME_SKINS } from '../utils/skins';
 import { copyTextSafe } from '../utils/clipboard';
+import { encodeMorse, normalizeClozeAnswer, shiftCaesar } from '../utils/cipher';
 import type { ThemeSkin } from '../types/escape';
 
 interface AiEscapeModalProps {
@@ -44,7 +45,7 @@ DATOS DEL DOCENTE:
 - Habitaciones principales: ${sceneCount} (puedes añadir 1 o 2 sub-vistas/zooms con parent_scene_id)
 - Duración objetivo: ${timeLimit} minutos
 - Incluir al menos 1 habitación a oscuras con linterna (lighting_mode: "dark_flashlight" + dark_overlays): ${includeDarkRoom ? 'SÍ' : 'NO'}
-- Incluir 1 o 2 minijuegos arcade de desconexión (challenge_type: "minigame", minigame_kind en ["dino_jump","wire_connect","simon_says","lockpick","memory_flash","virus_dodge"]): ${includeMinigames ? 'SÍ' : 'NO'}
+- Incluir 1 o 2 minijuegos arcade de desconexión (challenge_type: "minigame", minigame_kind en ["dino_jump","wire_connect","simon_says","lockpick","memory_flash","virus_dodge","wave_tuner","pipe_flow"]): ${includeMinigames ? 'SÍ' : 'NO'}
 - Modo colaborativo por roles (collab_mode: "roles" con 2-3 roles y fragmentos): ${isCollaborative ? 'SÍ' : 'NO'}
 
 HISTORIA, TEMÁTICA Y REPARTO DE CONCEPTOS POR SALAS (RESPETA FIELMENTE ESTA ESTRUCTURA):
@@ -58,7 +59,7 @@ ${notes.trim() || '(Crea retos educativos coherentes con la asignatura indicada)
 """
 
 REGLAS DE ORO:
-1. Cada reto de temario debe OBLIGAR A PENSAR: combina preguntas tipo test, candados de palabra (sin tildes), candados numéricos, secuencias direccionales (["U","R","D","L"]), ordenar pasos y objetos de inventario.
+1. Cada reto de temario debe OBLIGAR A PENSAR: combina variedad de mecánicas: preguntas tipo test ("quiz"), candados de palabra ("word"), cifrados César/Morse ("word" con public_config.cipher), candados numéricos ("numeric"), interruptores Verdadero/Falso ("sequence" con public_config.switches), secuencias direccionales ("sequence"), texto con huecos ("order_match" con public_config.cloze), clasificador en cubos ("order_match" con public_config.buckets), ordenar/emparejar ("order_match"), mapa de calor sobre imagen ("order_match" con public_config.image_target) y objetos de inventario ("item").
 2. Verifica que NO haya bloqueos imposibles (soft-locks): todo objeto requerido debe poderse conseguir ANTES de necesitarlo, y toda escena debe tener portal de ida y vuelta.
 3. Incluye SIEMPRE un "image_prompt" en inglés o español para cada escena (composición frontal 16:9, sin texto legible, situando claramente los objetos interactivos a izquierda/centro/derecha).
 4. Incluye 1-2 pistas progresivas en "hints" para cada reto.
@@ -112,11 +113,16 @@ FORMATOS EXACTOS SEGÚN challenge_type (ÚSALOS TAL CUAL):
 - "quiz" (test, 4 opciones por pregunta y varía la posición correcta 0/1/2/3 en correct_indices para que no sea siempre la primera): public_config: { "prompt": "Responde para desbloquear", "questions": [{ "id": "q1", "question": "¿Pregunta?", "options": ["Opción A", "Opción B", "Opción C", "Opción D"] }] }, solution_config: { "correct_indices": [2] }
 - "numeric" (candado numérico): public_config: { "prompt": "...", "digits": 4 }, solution_config: { "code": "4827" }
 - "word" (contraseña/palabra): public_config: { "prompt": "..." }, solution_config: { "accepted_words": ["mitocondria", "mitocondrias"] }
+- "word" + cifrado César o Morse (cipher): public_config: { "prompt": "Decodifica el mensaje interceptado", "cipher": { "mode": "caesar", "encoded_text": "PLWRFRQGULD", "hint_shift": "Desplazamiento +3" } }, solution_config: { "accepted_words": ["mitocondria"] } (para Morse usa "mode": "morse" y "encoded_text": "... --- ...")
 - "sequence" (direccional): public_config: { "prompt": "...", "sequence_mode": "directions", "sequence_length": 4 }, solution_config: { "sequence": ["U","R","D","L"] }
+- "sequence" + interruptores V/F (switches): public_config: { "prompt": "Activa ON (V) o OFF (F) según cada afirmación", "switches": [{ "id": "sw1", "label": "Afirmación verdadera" }, { "id": "sw2", "label": "Afirmación falsa" }, { "id": "sw3", "label": "Otra verdadera" }] }, solution_config: { "sequence": ["1", "0", "1"] }
 - "order_match" (ordenar pasos): public_config: { "prompt": "Ordena los pasos correctamente", "order_match": { "mode": "order", "items": [{ "id": "p1", "label": "Paso 1" }, { "id": "p2", "label": "Paso 2" }, { "id": "p3", "label": "Paso 3" }] } }, solution_config: { "expected": ["p1", "p2", "p3"] }
 - "order_match" (emparejar): public_config: { "prompt": "Empareja cada concepto", "order_match": { "mode": "match", "items": [{ "id": "l1", "label": "Concepto A" }, { "id": "l2", "label": "Concepto B" }], "right_items": [{ "id": "r1", "label": "Definición A" }, { "id": "r2", "label": "Definición B" }] } }, solution_config: { "expected": { "l1": "r1", "l2": "r2" } }
+- "order_match" + texto con huecos (cloze): public_config: { "prompt": "Completa el texto", "cloze": { "text_template": "La {{0}} produce energía y el {{1}} guarda el ADN.", "blanks": [{ "id": "b0" }, { "id": "b1", "options": ["nucleo", "ribosoma", "vacuola"] }] } }, solution_config: { "expected": ["mitocondria", "nucleo"] } (respuestas en minúsculas sin tildes)
+- "order_match" + clasificador en cubos (buckets): public_config: { "prompt": "Clasifica cada elemento en su categoría", "buckets": { "categories": [{ "id": "c1", "label": "Categoría A" }, { "id": "c2", "label": "Categoría B" }], "cards": [{ "id": "k1", "label": "Tarjeta 1" }, { "id": "k2", "label": "Tarjeta 2" }] } }, solution_config: { "expected": { "k1": "c1", "k2": "c2" } }
+- "order_match" + zona en imagen (image_target): public_config: { "prompt": "Toca la zona correcta", "image_target": { "image_url": "", "zones": [{ "id": "target_1", "label": "Zona correcta", "x": 40, "y": 40, "w": 18, "h": 18 }], "show_zones": false } }, solution_config: { "expected": "target_1" }
 - "item" (usar objeto del inventario): PON "required_item_id": "item_1" EN EL HOTSPOT, public_config: { "prompt": "Usa el objeto adecuado" }, solution_config: { "required_item_id": "item_1" }
-- "minigame": public_config: { "prompt": "...", "minigame_kind": "dino_jump", "minigame_difficulty": "normal" }, solution_config: {}`;
+- "minigame": public_config: { "prompt": "...", "minigame_kind": "dino_jump | wire_connect | simon_says | lockpick | memory_flash | virus_dodge | wave_tuner | pipe_flow", "minigame_difficulty": "normal" }, solution_config: {}`;
   }, [themeIdea, subject, notes, skin, sceneCount, timeLimit, includeDarkRoom, includeMinigames, isCollaborative]);
 
   const handleCopyPrompt = async () => {
@@ -253,6 +259,17 @@ FORMATOS EXACTOS SEGÚN challenge_type (ÚSALOS TAL CUAL):
         let challengeType: string | null = null;
         if (['numeric', 'word', 'quiz', 'item', 'sequence', 'order_match', 'minigame'].includes(rawCt)) {
           challengeType = rawCt;
+        } else if (['cipher', 'caesar', 'cesar', 'morse', 'cifrado', 'decodificador'].includes(rawCt) || pubCfg.cipher) {
+          challengeType = 'word';
+        } else if (['switches', 'switch', 'true_false', 'vf', 'interruptores', 'verdadero_falso'].includes(rawCt) || Array.isArray(pubCfg.switches)) {
+          challengeType = 'sequence';
+        } else if (
+          ['cloze', 'fill_blanks', 'blanks', 'huecos', 'buckets', 'classify', 'categories', 'clasificar', 'cubos', 'image_target', 'heatmap', 'hotspot_image'].includes(rawCt) ||
+          pubCfg.cloze ||
+          pubCfg.buckets ||
+          pubCfg.image_target
+        ) {
+          challengeType = 'order_match';
         } else if (
           ['test', 'multiple_choice', 'mcq', 'trivia', 'question', 'questions', 'cuestionario'].includes(rawCt) ||
           Array.isArray(pubCfg.questions) ||
@@ -340,88 +357,187 @@ FORMATOS EXACTOS SEGÚN challenge_type (ÚSALOS TAL CUAL):
               if (single) solCfg.accepted_words = [String(single)];
             }
           }
+          if (pubCfg.cipher || ['cipher', 'caesar', 'cesar', 'morse', 'cifrado', 'decodificador'].includes(rawCt)) {
+            const rawCipher = pubCfg.cipher || {};
+            const mode: 'caesar' | 'morse' =
+              rawCipher.mode === 'morse' || rawCt === 'morse' ? 'morse' : 'caesar';
+            const firstWord = Array.isArray(solCfg.accepted_words) ? String(solCfg.accepted_words[0] || '') : '';
+            const encodedText =
+              String(rawCipher.encoded_text || rawCipher.ciphertext || '').trim() ||
+              (firstWord
+                ? mode === 'morse'
+                  ? encodeMorse(firstWord)
+                  : shiftCaesar(firstWord.toUpperCase(), 3)
+                : '');
+            pubCfg.cipher = {
+              mode,
+              encoded_text: encodedText,
+              ...(rawCipher.hint_shift ? { hint_shift: String(rawCipher.hint_shift) } : {}),
+            };
+          }
         } else if (challengeType === 'sequence') {
-          const dirMap: Record<string, string> = {
-            u: 'U', up: 'U', arriba: 'U', n: 'U', '↑': 'U',
-            d: 'D', down: 'D', abajo: 'D', s: 'D', '↓': 'D',
-            l: 'L', left: 'L', izquierda: 'L', w: 'L', o: 'L', '←': 'L',
-            r: 'R', right: 'R', derecha: 'R', e: 'R', '→': 'R',
-          };
-          const rawSeq = solCfg.sequence ?? solCfg.directions ?? solCfg.answer ?? [];
-          const rawArr = Array.isArray(rawSeq) ? rawSeq : String(rawSeq).split(/[,\s-]+/);
-          const normSeq = rawArr
-            .map((tok: any) => {
-              const s = String(tok || '').trim();
-              return dirMap[s.toLowerCase()] || s;
-            })
-            .filter(Boolean);
-          if (normSeq.length > 0) {
-            solCfg.sequence = normSeq;
-            if (!pubCfg.sequence_mode) pubCfg.sequence_mode = 'directions';
-            pubCfg.sequence_length = normSeq.length;
+          if (Array.isArray(pubCfg.switches) && pubCfg.switches.length > 0) {
+            pubCfg.switches = pubCfg.switches.slice(0, 6).map((sw: any, i: number) =>
+              typeof sw === 'string'
+                ? { id: `sw${i + 1}`, label: sw }
+                : { id: String(sw?.id || `sw${i + 1}`), label: String(sw?.label || sw?.text || sw?.statement || `Afirmación ${i + 1}`) }
+            );
+            const rawSeq = Array.isArray(solCfg.sequence)
+              ? solCfg.sequence
+              : Array.isArray(solCfg.answers)
+              ? solCfg.answers
+              : pubCfg.switches.map(() => '1');
+            solCfg.sequence = pubCfg.switches.map((_: any, i: number) => {
+              const v = rawSeq[i];
+              if (v === true || v === 1) return '1';
+              const s = String(v ?? '').trim().toLowerCase();
+              return ['1', 'true', 'v', 'on', 'verdadero', 'si', 'sí'].includes(s) ? '1' : '0';
+            });
+          } else {
+            const dirMap: Record<string, string> = {
+              u: 'U', up: 'U', arriba: 'U', n: 'U', '↑': 'U',
+              d: 'D', down: 'D', abajo: 'D', s: 'D', '↓': 'D',
+              l: 'L', left: 'L', izquierda: 'L', w: 'L', o: 'L', '←': 'L',
+              r: 'R', right: 'R', derecha: 'R', e: 'R', '→': 'R',
+            };
+            const rawSeq = solCfg.sequence ?? solCfg.directions ?? solCfg.answer ?? [];
+            const rawArr = Array.isArray(rawSeq) ? rawSeq : String(rawSeq).split(/[,\s-]+/);
+            const normSeq = rawArr
+              .map((tok: any) => {
+                const s = String(tok || '').trim();
+                return dirMap[s.toLowerCase()] || s;
+              })
+              .filter(Boolean);
+            if (normSeq.length > 0) {
+              solCfg.sequence = normSeq;
+              if (!pubCfg.sequence_mode) pubCfg.sequence_mode = 'directions';
+              pubCfg.sequence_length = normSeq.length;
+            }
           }
         } else if (challengeType === 'order_match') {
-          // Normalizar tanto public_config.order_match como formatos simplificados (items: string[] + correct_order)
-          const omRaw = pubCfg.order_match || {};
-          const rawItems = Array.isArray(omRaw.items)
-            ? omRaw.items
-            : Array.isArray(pubCfg.items)
-            ? pubCfg.items
-            : [];
-          const normItems = rawItems.map((it: any, i: number) =>
-            typeof it === 'string'
-              ? { id: `i${i + 1}`, label: it }
-              : { id: String(it?.id || `i${i + 1}`), label: String(it?.label || it?.text || it?.name || `Paso ${i + 1}`) }
-          );
-          const rawRight = Array.isArray(omRaw.right_items)
-            ? omRaw.right_items
-            : Array.isArray(pubCfg.right_items)
-            ? pubCfg.right_items
-            : [];
-          const normRight = rawRight.map((it: any, i: number) =>
-            typeof it === 'string'
-              ? { id: `r${i + 1}`, label: it }
-              : { id: String(it?.id || `r${i + 1}`), label: String(it?.label || it?.text || it?.name || `Pareja ${i + 1}`) }
-          );
-          const mode: 'order' | 'match' =
-            omRaw.mode === 'match' || pubCfg.mode === 'match' || normRight.length > 0 ? 'match' : 'order';
-
-          pubCfg.order_match = {
-            mode,
-            items: normItems,
-            ...(mode === 'match' ? { right_items: normRight } : {}),
-          };
-
-          if (solCfg.expected === undefined || solCfg.expected === null) {
-            if (mode === 'order') {
-              const rawOrder = Array.isArray(solCfg.correct_order)
-                ? solCfg.correct_order
-                : Array.isArray(solCfg.order)
-                ? solCfg.order
-                : normItems.map((_: any, i: number) => i);
-              solCfg.expected = rawOrder.map((entry: any) => {
-                if (typeof entry === 'number' && normItems[entry]) return normItems[entry].id;
-                const byId = normItems.find((x: any) => x.id === String(entry));
-                if (byId) return byId.id;
-                const byLabel = normItems.find((x: any) => x.label.toLowerCase() === String(entry).toLowerCase());
-                return byLabel ? byLabel.id : String(entry);
+          if (pubCfg.image_target) {
+            const rawZones = Array.isArray(pubCfg.image_target.zones) ? pubCfg.image_target.zones : [];
+            const normZones = rawZones.length > 0
+              ? rawZones.map((z: any, i: number) => ({
+                  id: String(z?.id || `target_${i + 1}`),
+                  label: z?.label ? String(z.label) : `Zona ${i + 1}`,
+                  x: Number(z?.x) || 40,
+                  y: Number(z?.y) || 40,
+                  w: Number(z?.w) || 18,
+                  h: Number(z?.h) || 18,
+                }))
+              : [{ id: 'target_1', label: 'Zona correcta', x: 40, y: 40, w: 18, h: 18 }];
+            pubCfg.image_target = {
+              image_url: String(pubCfg.image_target.image_url || ''),
+              zones: normZones,
+              show_zones: Boolean(pubCfg.image_target.show_zones),
+            };
+            if (!solCfg.expected) solCfg.expected = normZones[0].id;
+          } else if (pubCfg.cloze) {
+            const tpl = String(pubCfg.cloze.text_template || pubCfg.cloze.template || '');
+            const rawExp = Array.isArray(solCfg.expected)
+              ? solCfg.expected
+              : Array.isArray(solCfg.answers)
+              ? solCfg.answers
+              : [];
+            const normExp = rawExp.map((v: any) => normalizeClozeAnswer(String(v || '')));
+            const rawBlanks = Array.isArray(pubCfg.cloze.blanks) ? pubCfg.cloze.blanks : [];
+            const blankCount = Math.max(rawBlanks.length, normExp.length);
+            pubCfg.cloze = {
+              text_template: tpl,
+              blanks: Array.from({ length: blankCount }).map((_, i) => {
+                const b = rawBlanks[i];
+                return {
+                  id: String(b?.id || `b${i}`),
+                  ...(Array.isArray(b?.options) && b.options.length > 0 ? { options: b.options.map(String) } : {}),
+                };
+              }),
+            };
+            solCfg.expected = normExp;
+          } else if (pubCfg.buckets) {
+            const rawCats = Array.isArray(pubCfg.buckets.categories) ? pubCfg.buckets.categories : [];
+            const normCats = rawCats.map((c: any, i: number) =>
+              typeof c === 'string'
+                ? { id: `cat_${i + 1}`, label: c }
+                : { id: String(c?.id || `cat_${i + 1}`), label: String(c?.label || c?.name || `Categoría ${i + 1}`) }
+            );
+            const rawCards = Array.isArray(pubCfg.buckets.cards) ? pubCfg.buckets.cards : [];
+            const normCards = rawCards.map((c: any, i: number) =>
+              typeof c === 'string'
+                ? { id: `card_${i + 1}`, label: c }
+                : { id: String(c?.id || `card_${i + 1}`), label: String(c?.label || c?.text || `Tarjeta ${i + 1}`) }
+            );
+            pubCfg.buckets = { categories: normCats, cards: normCards };
+            if (!solCfg.expected || typeof solCfg.expected !== 'object' || Array.isArray(solCfg.expected)) {
+              const autoMap: Record<string, string> = {};
+              normCards.forEach((card: any, i: number) => {
+                if (normCats.length > 0) autoMap[card.id] = normCats[i % normCats.length].id;
               });
-            } else {
-              const pairs = solCfg.pairs || solCfg.matches || {};
-              if (Object.keys(pairs).length > 0) {
-                solCfg.expected = pairs;
-              } else {
-                const autoMap: Record<string, string> = {};
-                normItems.forEach((l: any, i: number) => {
-                  if (normRight[i]) autoMap[l.id] = normRight[i].id;
+              solCfg.expected = autoMap;
+            }
+          } else {
+            // Normalizar tanto public_config.order_match como formatos simplificados (items: string[] + correct_order)
+            const omRaw = pubCfg.order_match || {};
+            const rawItems = Array.isArray(omRaw.items)
+              ? omRaw.items
+              : Array.isArray(pubCfg.items)
+              ? pubCfg.items
+              : [];
+            const normItems = rawItems.map((it: any, i: number) =>
+              typeof it === 'string'
+                ? { id: `i${i + 1}`, label: it }
+                : { id: String(it?.id || `i${i + 1}`), label: String(it?.label || it?.text || it?.name || `Paso ${i + 1}`) }
+            );
+            const rawRight = Array.isArray(omRaw.right_items)
+              ? omRaw.right_items
+              : Array.isArray(pubCfg.right_items)
+              ? pubCfg.right_items
+              : [];
+            const normRight = rawRight.map((it: any, i: number) =>
+              typeof it === 'string'
+                ? { id: `r${i + 1}`, label: it }
+                : { id: String(it?.id || `r${i + 1}`), label: String(it?.label || it?.text || it?.name || `Pareja ${i + 1}`) }
+            );
+            const mode: 'order' | 'match' =
+              omRaw.mode === 'match' || pubCfg.mode === 'match' || normRight.length > 0 ? 'match' : 'order';
+
+            pubCfg.order_match = {
+              mode,
+              items: normItems,
+              ...(mode === 'match' ? { right_items: normRight } : {}),
+            };
+
+            if (solCfg.expected === undefined || solCfg.expected === null) {
+              if (mode === 'order') {
+                const rawOrder = Array.isArray(solCfg.correct_order)
+                  ? solCfg.correct_order
+                  : Array.isArray(solCfg.order)
+                  ? solCfg.order
+                  : normItems.map((_: any, i: number) => i);
+                solCfg.expected = rawOrder.map((entry: any) => {
+                  if (typeof entry === 'number' && normItems[entry]) return normItems[entry].id;
+                  const byId = normItems.find((x: any) => x.id === String(entry));
+                  if (byId) return byId.id;
+                  const byLabel = normItems.find((x: any) => x.label.toLowerCase() === String(entry).toLowerCase());
+                  return byLabel ? byLabel.id : String(entry);
                 });
-                solCfg.expected = autoMap;
+              } else {
+                const pairs = solCfg.pairs || solCfg.matches || {};
+                if (Object.keys(pairs).length > 0) {
+                  solCfg.expected = pairs;
+                } else {
+                  const autoMap: Record<string, string> = {};
+                  normItems.forEach((l: any, i: number) => {
+                    if (normRight[i]) autoMap[l.id] = normRight[i].id;
+                  });
+                  solCfg.expected = autoMap;
+                }
               }
             }
           }
         } else if (challengeType === 'minigame') {
           const rawKind = String(pubCfg.minigame_kind || solCfg.minigame_kind || hs.minigame_kind || '').toLowerCase();
-          const validKinds = ['dino_jump', 'wire_connect', 'simon_says', 'lockpick', 'memory_flash', 'virus_dodge'];
+          const validKinds = ['dino_jump', 'wire_connect', 'simon_says', 'lockpick', 'memory_flash', 'virus_dodge', 'wave_tuner', 'pipe_flow'];
           if (validKinds.includes(rawKind)) {
             pubCfg.minigame_kind = rawKind;
           } else if (rawKind.includes('wire') || rawKind.includes('cable')) {
@@ -434,6 +550,10 @@ FORMATOS EXACTOS SEGÚN challenge_type (ÚSALOS TAL CUAL):
             pubCfg.minigame_kind = 'memory_flash';
           } else if (rawKind.includes('virus') || rawKind.includes('dodge')) {
             pubCfg.minigame_kind = 'virus_dodge';
+          } else if (rawKind.includes('wave') || rawKind.includes('tuner') || rawKind.includes('signal') || rawKind.includes('sinton') || rawKind.includes('onda')) {
+            pubCfg.minigame_kind = 'wave_tuner';
+          } else if (rawKind.includes('pipe') || rawKind.includes('flow') || rawKind.includes('tuber') || rawKind.includes('circuit')) {
+            pubCfg.minigame_kind = 'pipe_flow';
           } else {
             pubCfg.minigame_kind = 'dino_jump';
           }

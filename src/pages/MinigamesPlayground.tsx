@@ -33,7 +33,7 @@ export default function MinigamesPlayground() {
                 Catálogo de Minijuegos Arcade
               </h1>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                6 pruebas breves (20–45 s) listas para intercalar dentro de cualquier Escape Room
+                8 pruebas breves (20–45 s) listas para intercalar dentro de cualquier Escape Room
               </p>
             </div>
           </div>

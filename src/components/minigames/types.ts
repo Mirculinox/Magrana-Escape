@@ -59,6 +59,20 @@ export const MINIGAME_CATALOG: MinigameMeta[] = [
     shortDesc: 'Mueve el escudo lateralmente esquivando paquetes corruptos hasta el 100 %.',
     durationHint: '18–26 s',
   },
+  {
+    kind: 'wave_tuner',
+    title: 'Sintonizador de Señal',
+    icon: '📻',
+    shortDesc: 'Ajusta frecuencia y amplitud en el osciloscopio hasta clavar la onda objetivo.',
+    durationHint: '20–38 s',
+  },
+  {
+    kind: 'pipe_flow',
+    title: 'Circuito de Tuberías',
+    icon: '🔧',
+    shortDesc: 'Gira los tramos de la matriz 4×4 para llevar la energía de la entrada a la salida.',
+    durationHint: '25–45 s',
+  },
 ];
 
 /**

@@ -24,6 +24,7 @@ import { THEME_SKINS, getSkin } from '../utils/skins';
 import { uploadSceneImage } from '../utils/imageUpload';
 import { validateEscapeGraph, type SecretLite } from '../utils/graphValidator';
 import { copyTextSafe } from '../utils/clipboard';
+import { encodeMorse, normalizeClozeAnswer, shiftCaesar } from '../utils/cipher';
 import { MINIGAME_CATALOG } from '../components/minigames/types';
 import type {
   ChallengeType,
@@ -1058,13 +1059,59 @@ export default function RoomEditor() {
                         <span>Tipo de reto</span>
                         <select
                           value={
-                            activeHotspot.challenge_type === 'order_match' && activeHotspot.public_config?.image_target
+                            activeHotspot.challenge_type === 'word' && activeHotspot.public_config?.cipher
+                              ? 'cipher'
+                              : activeHotspot.challenge_type === 'sequence' && activeHotspot.public_config?.switches
+                              ? 'switches'
+                              : activeHotspot.challenge_type === 'order_match' && activeHotspot.public_config?.image_target
                               ? 'image_target'
+                              : activeHotspot.challenge_type === 'order_match' && activeHotspot.public_config?.cloze
+                              ? 'cloze'
+                              : activeHotspot.challenge_type === 'order_match' && activeHotspot.public_config?.buckets
+                              ? 'buckets'
                               : activeHotspot.challenge_type || 'numeric'
                           }
                           onChange={(e) => {
                             const val = e.target.value;
-                            if (val === 'image_target') {
+                            const cleanPub = { ...(activeHotspot.public_config || {}) };
+                            delete cleanPub.cipher;
+                            delete cleanPub.switches;
+                            delete cleanPub.image_target;
+                            delete cleanPub.cloze;
+                            delete cleanPub.buckets;
+
+                            if (val === 'cipher') {
+                              const existingCipher = activeHotspot.public_config?.cipher || {
+                                mode: 'caesar' as const,
+                                encoded_text: 'HVGDSH',
+                                hint_shift: 'Desplazamiento +3',
+                              };
+                              updateHotspot(activeHotspot.id, {
+                                challenge_type: 'word',
+                                public_config: { ...cleanPub, cipher: existingCipher },
+                              });
+                              if (!Array.isArray(activeSecret.solution_config?.accepted_words) || activeSecret.solution_config.accepted_words.length === 0) {
+                                updateSecret(activeHotspot.id, {
+                                  solution_config: { ...(activeSecret.solution_config || {}), accepted_words: ['escape'] },
+                                });
+                              }
+                            } else if (val === 'switches') {
+                              const existingSwitches = activeHotspot.public_config?.switches || [
+                                { id: 'sw1', label: 'Afirmación 1 (Verdadera)' },
+                                { id: 'sw2', label: 'Afirmación 2 (Falsa)' },
+                                { id: 'sw3', label: 'Afirmación 3 (Verdadera)' },
+                              ];
+                              updateHotspot(activeHotspot.id, {
+                                challenge_type: 'sequence',
+                                public_config: { ...cleanPub, switches: existingSwitches },
+                              });
+                              updateSecret(activeHotspot.id, {
+                                solution_config: {
+                                  ...(activeSecret.solution_config || {}),
+                                  sequence: existingSwitches.map((_, i) => (i % 2 === 0 ? '1' : '0')),
+                                },
+                              });
+                            } else if (val === 'image_target') {
                               const existingTarget = activeHotspot.public_config?.image_target || {
                                 image_url: activeScene?.image_url || '',
                                 zones: [{ id: 'target_1', label: 'Zona correcta', x: 40, y: 40, w: 18, h: 18 }],
@@ -1072,20 +1119,52 @@ export default function RoomEditor() {
                               };
                               updateHotspot(activeHotspot.id, {
                                 challenge_type: 'order_match',
-                                public_config: {
-                                  ...(activeHotspot.public_config || {}),
-                                  image_target: existingTarget,
-                                },
+                                public_config: { ...cleanPub, image_target: existingTarget },
                               });
                               updateSecret(activeHotspot.id, {
                                 solution_config: { ...(activeSecret.solution_config || {}), expected: 'target_1' },
                               });
+                            } else if (val === 'cloze') {
+                              const existingCloze = activeHotspot.public_config?.cloze || {
+                                text_template: 'La {{0}} es la central energética de la célula y el {{1}} contiene el ADN.',
+                                blanks: [{ id: 'b0' }, { id: 'b1' }],
+                              };
+                              updateHotspot(activeHotspot.id, {
+                                challenge_type: 'order_match',
+                                public_config: { ...cleanPub, cloze: existingCloze },
+                              });
+                              updateSecret(activeHotspot.id, {
+                                solution_config: {
+                                  ...(activeSecret.solution_config || {}),
+                                  expected: ['mitocondria', 'nucleo'],
+                                },
+                              });
+                            } else if (val === 'buckets') {
+                              const existingBuckets = activeHotspot.public_config?.buckets || {
+                                categories: [
+                                  { id: 'cat_1', label: 'Categoría A' },
+                                  { id: 'cat_2', label: 'Categoría B' },
+                                ],
+                                cards: [
+                                  { id: 'card_1', label: 'Elemento 1' },
+                                  { id: 'card_2', label: 'Elemento 2' },
+                                  { id: 'card_3', label: 'Elemento 3' },
+                                ],
+                              };
+                              updateHotspot(activeHotspot.id, {
+                                challenge_type: 'order_match',
+                                public_config: { ...cleanPub, buckets: existingBuckets },
+                              });
+                              updateSecret(activeHotspot.id, {
+                                solution_config: {
+                                  ...(activeSecret.solution_config || {}),
+                                  expected: { card_1: 'cat_1', card_2: 'cat_2', card_3: 'cat_1' },
+                                },
+                              });
                             } else {
-                              const nextPub = { ...(activeHotspot.public_config || {}) };
-                              if (nextPub.image_target) delete nextPub.image_target;
                               updateHotspot(activeHotspot.id, {
                                 challenge_type: val as ChallengeType,
-                                public_config: nextPub,
+                                public_config: cleanPub,
                               });
                             }
                           }}
@@ -1093,7 +1172,11 @@ export default function RoomEditor() {
                         >
                           <option value="numeric">🔢 Código numérico</option>
                           <option value="word">🔤 Palabra / Contraseña</option>
+                          <option value="cipher">🔐 Cifrado (César / Morse)</option>
                           <option value="quiz">📝 Test de temario</option>
+                          <option value="switches">🎛️ Interruptores V/F</option>
+                          <option value="cloze">📄 Texto con huecos (Cloze)</option>
+                          <option value="buckets">🗂️ Clasificador en cubos</option>
                           <option value="image_target">🎯 Tocar zona en imagen (Mapa de calor)</option>
                           <option value="item">🔑 Objeto inventario</option>
                           <option value="sequence">🧭 Secuencia direccional</option>
@@ -1175,7 +1258,117 @@ export default function RoomEditor() {
                           </div>
                         )}
 
-                        {cType === 'word' && (
+                        {cType === 'word' && activeHotspot.public_config?.cipher && (() => {
+                          const cipherCfg = activeHotspot.public_config.cipher;
+                          const saveCipher = (patch: Partial<typeof cipherCfg>) => {
+                            updateHotspot(activeHotspot.id, {
+                              challenge_type: 'word',
+                              public_config: {
+                                ...(activeHotspot.public_config || {}),
+                                cipher: { ...cipherCfg, ...patch },
+                              },
+                            });
+                          };
+                          return (
+                            <div className="space-y-2.5">
+                              <div className="grid grid-cols-2 gap-2">
+                                <label className="space-y-1">
+                                  <span className="font-bold text-emerald-300 block">🔐 Modo de cifrado:</span>
+                                  <select
+                                    value={cipherCfg.mode || 'caesar'}
+                                    onChange={(e) => saveCipher({ mode: e.target.value as 'caesar' | 'morse' })}
+                                    className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-white font-bold"
+                                  >
+                                    <option value="caesar">Cifrado César</option>
+                                    <option value="morse">Código Morse</option>
+                                  </select>
+                                </label>
+                                <label className="space-y-1">
+                                  <span className="font-bold text-slate-300 block">Pista de clave (opc.):</span>
+                                  <input
+                                    type="text"
+                                    value={cipherCfg.hint_shift || ''}
+                                    onChange={(e) => saveCipher({ hint_shift: e.target.value })}
+                                    placeholder={cipherCfg.mode === 'morse' ? 'Ej. Código internacional' : 'Ej. Desplazamiento +3'}
+                                    className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-white text-xs"
+                                  />
+                                </label>
+                              </div>
+
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-bold text-amber-300">Mensaje cifrado visible:</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const baseWord = wordList[0] || '';
+                                      if (!baseWord) {
+                                        showToast('Escribe primero la palabra solución abajo');
+                                        return;
+                                      }
+                                      const encoded =
+                                        cipherCfg.mode === 'morse'
+                                          ? encodeMorse(baseWord)
+                                          : shiftCaesar(baseWord.toUpperCase(), 3);
+                                      saveCipher({
+                                        encoded_text: encoded,
+                                        ...(cipherCfg.mode === 'caesar' && !cipherCfg.hint_shift
+                                          ? { hint_shift: 'Desplazamiento +3' }
+                                          : {}),
+                                      });
+                                      showToast(
+                                        cipherCfg.mode === 'morse'
+                                          ? 'Codificado a Morse automáticamente'
+                                          : 'Cifrado con César (+3) automáticamente'
+                                      );
+                                    }}
+                                    className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-[10px] font-bold cursor-pointer"
+                                  >
+                                    ✨ Cifrar automáticamente
+                                  </button>
+                                </div>
+                                <input
+                                  type="text"
+                                  value={cipherCfg.encoded_text || ''}
+                                  onChange={(e) => saveCipher({ encoded_text: e.target.value })}
+                                  placeholder={cipherCfg.mode === 'morse' ? 'Ej. ... --- ...' : 'Ej. HVGDSH'}
+                                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-amber-400/40 font-mono font-bold text-amber-200 tracking-wider"
+                                />
+                              </div>
+
+                              <label className="block space-y-1">
+                                <span className="font-bold text-emerald-300">🔑 Palabra(s) decodificada(s) válida(s) (separadas por coma):</span>
+                                <input
+                                  type="text"
+                                  key={`cipher-word-${activeHotspot.id}`}
+                                  defaultValue={wordList.join(', ')}
+                                  onBlur={(e) => {
+                                    const words = e.target.value
+                                      .split(',')
+                                      .map((w) => w.trim())
+                                      .filter(Boolean);
+                                    updateSecret(activeHotspot.id, {
+                                      solution_config: { ...sc, accepted_words: words },
+                                    });
+                                  }}
+                                  onChange={(e) => {
+                                    const words = e.target.value
+                                      .split(',')
+                                      .map((w) => w.trim())
+                                      .filter(Boolean);
+                                    updateSecret(activeHotspot.id, {
+                                      solution_config: { ...sc, accepted_words: words },
+                                    });
+                                  }}
+                                  placeholder="Ej. escape, escapar"
+                                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-emerald-400/40 text-emerald-200 font-bold"
+                                />
+                              </label>
+                            </div>
+                          );
+                        })()}
+
+                        {cType === 'word' && !activeHotspot.public_config?.cipher && (
                           <label className="block space-y-1">
                             <span className="font-bold text-emerald-300">🔑 Contraseña / Palabras válidas (separadas por coma):</span>
                             <input
@@ -1408,7 +1601,109 @@ export default function RoomEditor() {
                           </label>
                         )}
 
-                        {cType === 'sequence' && (
+                        {cType === 'sequence' && activeHotspot.public_config?.switches && (() => {
+                          const swList = activeHotspot.public_config.switches || [];
+                          const swSeq: string[] = Array.isArray(sc.sequence)
+                            ? sc.sequence.map((v: any) => (String(v) === '1' ? '1' : '0'))
+                            : swList.map(() => '0');
+
+                          const saveSwitches = (
+                            nextList: Array<{ id: string; label: string }>,
+                            nextSeq: string[]
+                          ) => {
+                            updateHotspot(activeHotspot.id, {
+                              challenge_type: 'sequence',
+                              public_config: {
+                                ...(activeHotspot.public_config || {}),
+                                switches: nextList,
+                              },
+                            });
+                            updateSecret(activeHotspot.id, {
+                              solution_config: { ...sc, sequence: nextSeq },
+                            });
+                          };
+
+                          return (
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-emerald-300">
+                                  🎛️ Interruptores V/F (marca el estado correcto):
+                                </span>
+                                {swList.length < 6 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const nextList = [
+                                        ...swList,
+                                        { id: `sw_${Date.now()}`, label: `Afirmación ${swList.length + 1}` },
+                                      ];
+                                      const nextSeq = [...swList.map((_, i) => swSeq[i] || '0'), '1'];
+                                      saveSwitches(nextList, nextSeq);
+                                    }}
+                                    className="px-2 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[10px] font-bold cursor-pointer"
+                                  >
+                                    + Afirmación
+                                  </button>
+                                )}
+                              </div>
+                              {swList.map((sw, idx) => {
+                                const isOn = (swSeq[idx] || '0') === '1';
+                                return (
+                                  <div key={sw.id || idx} className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const nextSeq = swList.map((_, i) =>
+                                          i === idx ? (isOn ? '0' : '1') : (swSeq[i] || '0')
+                                        );
+                                        saveSwitches(swList, nextSeq);
+                                      }}
+                                      className={`px-2 py-1 rounded-lg font-mono text-[10px] font-black shrink-0 border cursor-pointer ${
+                                        isOn
+                                          ? 'bg-emerald-500/25 border-emerald-400 text-emerald-300'
+                                          : 'bg-slate-800 border-white/15 text-slate-400'
+                                      }`}
+                                      title="Alternar estado correcto ON (V) / OFF (F)"
+                                    >
+                                      {isOn ? 'ON (V)' : 'OFF (F)'}
+                                    </button>
+                                    <input
+                                      type="text"
+                                      value={sw.label}
+                                      onChange={(e) => {
+                                        const nextList = swList.map((item, i) =>
+                                          i === idx ? { ...item, label: e.target.value } : item
+                                        );
+                                        saveSwitches(
+                                          nextList,
+                                          swList.map((_, i) => swSeq[i] || '0')
+                                        );
+                                      }}
+                                      className="flex-1 px-2 py-1 rounded bg-slate-900 border border-white/15 text-white text-xs"
+                                    />
+                                    {swList.length > 2 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const nextList = swList.filter((_, i) => i !== idx);
+                                          const nextSeq = swList
+                                            .map((_, i) => swSeq[i] || '0')
+                                            .filter((_, i) => i !== idx);
+                                          saveSwitches(nextList, nextSeq);
+                                        }}
+                                        className="px-1.5 py-0.5 rounded bg-white/5 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 text-[10px] cursor-pointer"
+                                      >
+                                        ✕
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          );
+                        })()}
+
+                        {cType === 'sequence' && !activeHotspot.public_config?.switches && (
                           <label className="block space-y-1">
                             <span className="font-bold text-emerald-300">🧭 Secuencia direccional (U, D, L, R separados por coma):</span>
                             <input
@@ -1551,7 +1846,239 @@ export default function RoomEditor() {
                           );
                         })()}
 
-                        {cType === 'order_match' && !activeHotspot.public_config?.image_target && (() => {
+                        {cType === 'order_match' && activeHotspot.public_config?.cloze && (() => {
+                          const clozeCfg = activeHotspot.public_config.cloze;
+                          const expectedArr: string[] = Array.isArray(sc.expected)
+                            ? sc.expected.map(String)
+                            : [];
+                          return (
+                            <div className="space-y-2.5">
+                              <label className="block space-y-1">
+                                <span className="font-bold text-emerald-300">
+                                  📄 Texto con huecos (usa {'{{0}}'}, {'{{1}}'}, {'{{2}}'}…):
+                                </span>
+                                <textarea
+                                  rows={3}
+                                  value={clozeCfg.text_template || ''}
+                                  onChange={(e) => {
+                                    const tpl = e.target.value;
+                                    const matches: string[] = tpl.match(/\{\{(\d+)\}\}/g) || [];
+                                    const maxIdx = matches.reduce<number>(
+                                      (acc, m) => Math.max(acc, Number(m.replace(/\D/g, '')) + 1),
+                                      0
+                                    );
+                                    const blanks = Array.from({ length: Math.max(maxIdx, expectedArr.length, 1) }).map(
+                                      (_, i) => clozeCfg.blanks?.[i] || { id: `b${i}` }
+                                    );
+                                    updateHotspot(activeHotspot.id, {
+                                      challenge_type: 'order_match',
+                                      public_config: {
+                                        ...(activeHotspot.public_config || {}),
+                                        cloze: { ...clozeCfg, text_template: tpl, blanks },
+                                      },
+                                    });
+                                  }}
+                                  placeholder="La {{0}} es la central energética de la célula y el {{1}} contiene el ADN."
+                                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-white text-xs"
+                                />
+                              </label>
+
+                              <label className="block space-y-1">
+                                <span className="font-bold text-emerald-300">
+                                  🔑 Respuestas esperadas en orden (separadas por coma):
+                                </span>
+                                <input
+                                  type="text"
+                                  key={`cloze-exp-${activeHotspot.id}`}
+                                  defaultValue={expectedArr.join(', ')}
+                                  onChange={(e) => {
+                                    const norm = e.target.value
+                                      .split(',')
+                                      .map((v) => normalizeClozeAnswer(v))
+                                      .filter(Boolean);
+                                    const blanks = norm.map((_, i) => clozeCfg.blanks?.[i] || { id: `b${i}` });
+                                    updateSecret(activeHotspot.id, {
+                                      solution_config: { ...sc, expected: norm },
+                                    });
+                                    updateHotspot(activeHotspot.id, {
+                                      challenge_type: 'order_match',
+                                      public_config: {
+                                        ...(activeHotspot.public_config || {}),
+                                        cloze: { ...clozeCfg, blanks },
+                                      },
+                                    });
+                                  }}
+                                  placeholder="Ej. mitocondria, nucleo"
+                                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-emerald-400/40 font-mono text-emerald-200 font-bold"
+                                />
+                                <span className="text-[10px] text-slate-400 block">
+                                  Se normalizan automáticamente a minúsculas sin tildes ({expectedArr.join(' · ') || 'vacío'}).
+                                </span>
+                              </label>
+                            </div>
+                          );
+                        })()}
+
+                        {cType === 'order_match' && activeHotspot.public_config?.buckets && (() => {
+                          const bCfg = activeHotspot.public_config.buckets;
+                          const categories = bCfg.categories || [];
+                          const cards = bCfg.cards || [];
+                          const expMap: Record<string, string> =
+                            sc.expected && typeof sc.expected === 'object' && !Array.isArray(sc.expected)
+                              ? sc.expected
+                              : {};
+
+                          const saveBuckets = (
+                            nextCats: Array<{ id: string; label: string }>,
+                            nextCards: Array<{ id: string; label: string }>,
+                            nextExp: Record<string, string>
+                          ) => {
+                            updateHotspot(activeHotspot.id, {
+                              challenge_type: 'order_match',
+                              public_config: {
+                                ...(activeHotspot.public_config || {}),
+                                buckets: { categories: nextCats, cards: nextCards },
+                              },
+                            });
+                            updateSecret(activeHotspot.id, {
+                              solution_config: { ...sc, expected: nextExp },
+                            });
+                          };
+
+                          return (
+                            <div className="space-y-3">
+                              {/* Categorías (2-3) */}
+                              <div className="space-y-1.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-bold text-amber-300">🗂️ Cubos / Categorías (2–3):</span>
+                                  {categories.length < 3 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const nextCats = [
+                                          ...categories,
+                                          { id: `cat_${Date.now()}`, label: `Categoría ${categories.length + 1}` },
+                                        ];
+                                        saveBuckets(nextCats, cards, expMap);
+                                      }}
+                                      className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-[10px] font-bold cursor-pointer"
+                                    >
+                                      + Cubo
+                                    </button>
+                                  )}
+                                </div>
+                                {categories.map((cat, idx) => (
+                                  <div key={cat.id} className="flex items-center gap-1.5">
+                                    <input
+                                      type="text"
+                                      value={cat.label}
+                                      onChange={(e) => {
+                                        const nextCats = categories.map((c, i) =>
+                                          i === idx ? { ...c, label: e.target.value } : c
+                                        );
+                                        saveBuckets(nextCats, cards, expMap);
+                                      }}
+                                      className="flex-1 px-2 py-1 rounded bg-slate-900 border border-amber-400/30 text-white text-xs font-bold"
+                                    />
+                                    {categories.length > 2 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const nextCats = categories.filter((_, i) => i !== idx);
+                                          const fallbackCatId = nextCats[0]?.id || '';
+                                          const nextExp: Record<string, string> = {};
+                                          cards.forEach((card) => {
+                                            nextExp[card.id] =
+                                              expMap[card.id] === cat.id
+                                                ? fallbackCatId
+                                                : expMap[card.id] || fallbackCatId;
+                                          });
+                                          saveBuckets(nextCats, cards, nextExp);
+                                        }}
+                                        className="px-1.5 py-0.5 rounded bg-white/5 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 text-[10px] cursor-pointer"
+                                      >
+                                        ✕
+                                      </button>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+
+                              {/* Tarjetas */}
+                              <div className="space-y-1.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-bold text-emerald-300">🃏 Tarjetas y su cubo correcto:</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const newId = `card_${Date.now()}`;
+                                      const nextCards = [
+                                        ...cards,
+                                        { id: newId, label: `Elemento ${cards.length + 1}` },
+                                      ];
+                                      const nextExp = {
+                                        ...expMap,
+                                        [newId]: categories[0]?.id || 'cat_1',
+                                      };
+                                      saveBuckets(categories, nextCards, nextExp);
+                                    }}
+                                    className="px-2 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[10px] font-bold cursor-pointer"
+                                  >
+                                    + Tarjeta
+                                  </button>
+                                </div>
+                                {cards.map((card, idx) => (
+                                  <div key={card.id} className="flex items-center gap-1.5">
+                                    <input
+                                      type="text"
+                                      value={card.label}
+                                      onChange={(e) => {
+                                        const nextCards = cards.map((c, i) =>
+                                          i === idx ? { ...c, label: e.target.value } : c
+                                        );
+                                        saveBuckets(categories, nextCards, expMap);
+                                      }}
+                                      className="flex-1 px-2 py-1 rounded bg-slate-900 border border-white/15 text-white text-xs"
+                                    />
+                                    <select
+                                      value={expMap[card.id] || categories[0]?.id || ''}
+                                      onChange={(e) => {
+                                        const nextExp = { ...expMap, [card.id]: e.target.value };
+                                        saveBuckets(categories, cards, nextExp);
+                                      }}
+                                      className="px-2 py-1 rounded bg-slate-900 border border-emerald-400/40 text-emerald-200 text-[11px] font-bold max-w-[110px]"
+                                    >
+                                      {categories.map((cat) => (
+                                        <option key={cat.id} value={cat.id}>
+                                          {cat.label}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    {cards.length > 2 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const nextCards = cards.filter((_, i) => i !== idx);
+                                          const nextExp = { ...expMap };
+                                          delete nextExp[card.id];
+                                          saveBuckets(categories, nextCards, nextExp);
+                                        }}
+                                        className="px-1.5 py-0.5 rounded bg-white/5 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 text-[10px] cursor-pointer"
+                                      >
+                                        ✕
+                                      </button>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })()}
+
+                        {cType === 'order_match' &&
+                          !activeHotspot.public_config?.image_target &&
+                          !activeHotspot.public_config?.cloze &&
+                          !activeHotspot.public_config?.buckets && (() => {
                           const om = activeHotspot.public_config?.order_match || {
                             mode: 'order' as const,
                             items: [

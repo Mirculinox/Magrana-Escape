@@ -8,6 +8,8 @@ import SimonSaysGame from './SimonSaysGame';
 import LockpickGame from './LockpickGame';
 import MemoryFlashGame from './MemoryFlashGame';
 import VirusDodgeGame from './VirusDodgeGame';
+import WaveTunerGame from './WaveTunerGame';
+import PipeFlowGame from './PipeFlowGame';
 
 interface MinigameRunnerProps {
   kind: MinigameKind;
@@ -54,6 +56,12 @@ export default function MinigameRunner({
       )}
       {kind === 'virus_dodge' && (
         <VirusDodgeGame difficulty={difficulty} skin={skin} failsCount={failsCount} onWin={onWin} onFail={onFail} />
+      )}
+      {kind === 'wave_tuner' && (
+        <WaveTunerGame difficulty={difficulty} skin={skin} failsCount={failsCount} onWin={onWin} onFail={onFail} />
+      )}
+      {kind === 'pipe_flow' && (
+        <PipeFlowGame difficulty={difficulty} skin={skin} failsCount={failsCount} onWin={onWin} onFail={onFail} />
       )}
     </div>
   );

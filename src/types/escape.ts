@@ -28,7 +28,9 @@ export type MinigameKind =
   | 'simon_says'
   | 'lockpick'
   | 'memory_flash'
-  | 'virus_dodge';
+  | 'virus_dodge'
+  | 'wave_tuner'
+  | 'pipe_flow';
 
 export interface GradingConfig {
   evaluation_style?: EvaluationStyle;
@@ -143,6 +145,27 @@ export interface ImageTargetConfig {
   show_zones?: boolean;
 }
 
+export interface CipherPublicConfig {
+  mode: 'caesar' | 'morse';
+  encoded_text: string;
+  hint_shift?: string;
+}
+
+export interface SwitchItemConfig {
+  id: string;
+  label: string;
+}
+
+export interface ClozePublicConfig {
+  text_template: string;
+  blanks: Array<{ id: string; options?: string[] }>;
+}
+
+export interface BucketsPublicConfig {
+  categories: Array<{ id: string; label: string }>;
+  cards: Array<{ id: string; label: string }>;
+}
+
 export interface HotspotPublicConfig {
   prompt?: string;
   hide_hotspot_marker?: boolean;
@@ -151,6 +174,8 @@ export interface HotspotPublicConfig {
   // word
   placeholder?: string;
   case_hint?: string;
+  // cipher (word + decodificador César o Morse)
+  cipher?: CipherPublicConfig;
   // quiz
   questions?: QuizQuestionPublic[];
   min_correct?: number;
@@ -158,10 +183,16 @@ export interface HotspotPublicConfig {
   sequence_mode?: 'directions' | 'symbols';
   symbols?: Array<{ id: string; label: string; color?: string }>;
   sequence_length?: number;
+  // switches (sequence + panel de interruptores V/F)
+  switches?: SwitchItemConfig[];
   // order_match
   order_match?: OrderMatchPublicConfig;
   // image_target (mapa de calor / tocar zona exacta en imagen)
   image_target?: ImageTargetConfig;
+  // cloze (order_match + texto con huecos)
+  cloze?: ClozePublicConfig;
+  // buckets (order_match + clasificador en cubos)
+  buckets?: BucketsPublicConfig;
   // minigame
   minigame_kind?: MinigameKind;
   minigame_difficulty?: 'easy' | 'normal' | 'hard';

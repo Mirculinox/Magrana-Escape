@@ -114,7 +114,7 @@ export default function HomePage() {
                 to="/minigames"
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl border border-[#D9CEC3] dark:border-slate-700 bg-[#EBE3DA]/60 dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-bold text-sm transition"
               >
-                <span>🕹️ Probar los 6 Minijuegos Arcade</span>
+                <span>🕹️ Probar los 8 Minijuegos Arcade</span>
               </Link>
             </div>
           </div>

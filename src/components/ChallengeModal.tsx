@@ -19,6 +19,7 @@ import type {
   UnlockedHint,
 } from '../types/escape';
 import { getSkin } from '../utils/skins';
+import { MORSE_TABLE, normalizeClozeAnswer, shiftCaesar } from '../utils/cipher';
 import MinigameRunner from './minigames/MinigameRunner';
 
 interface ChallengeModalProps {
@@ -100,8 +101,10 @@ export default function ChallengeModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [cType, activeDigitIdx, digitCount]);
 
-  // 2. Word state
+  // 2. Word / Cipher state
   const [wordInput, setWordInput] = useState('');
+  const [caesarShift, setCaesarShift] = useState(0);
+  const [showMorseChart, setShowMorseChart] = useState(false);
 
   // 3. Quiz state (barajar orden de opciones manteniendo índice original)
   const shuffledQuiz = useMemo(() => {
@@ -121,9 +124,62 @@ export default function ChallengeModal({
   // 4. Item state (preselecciona el objeto activo del inventario si lo hay)
   const [pickedItemId, setPickedItemId] = useState<string>(() => initialItemId || '');
 
-  // 5. Sequence state
+  // 5. Sequence / Switches state
+  const switchesList = Array.isArray(cfg.switches) ? cfg.switches : [];
+  const isSwitchesChallenge = cType === 'sequence' && switchesList.length > 0;
+  const [switchStates, setSwitchStates] = useState<boolean[]>(() =>
+    Array(switchesList.length).fill(false)
+  );
+  useEffect(() => {
+    setSwitchStates(Array(switchesList.length).fill(false));
+  }, [hotspot.id, switchesList.length]);
+
   const seqLength = Math.max(2, Math.min(8, Number(cfg.sequence_length) || 4));
   const [seqTokens, setSeqTokens] = useState<string[]>([]);
+
+  // 6C. Cloze state (texto con huecos)
+  const clozeCfg = cfg.cloze;
+  const clozeParts = useMemo(() => {
+    if (!clozeCfg?.text_template) return [];
+    return clozeCfg.text_template.split(/(\{\{\d+\}\})/g);
+  }, [clozeCfg?.text_template]);
+  const clozeBlankCount = useMemo(() => {
+    if (!clozeCfg) return 0;
+    const matches: string[] = (clozeCfg.text_template || '').match(/\{\{(\d+)\}\}/g) || [];
+    const maxFromTemplate = matches.reduce<number>((acc, m) => {
+      const idx = Number(m.replace(/\D/g, ''));
+      return Math.max(acc, idx + 1);
+    }, 0);
+    return Math.max(clozeCfg.blanks?.length || 0, maxFromTemplate);
+  }, [clozeCfg]);
+  const shuffledClozeOptions = useMemo(() => {
+    const map: Record<number, string[]> = {};
+    (clozeCfg?.blanks || []).forEach((b, idx) => {
+      if (Array.isArray(b.options) && b.options.length > 0) {
+        const copy = [...b.options];
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        map[idx] = copy;
+      }
+    });
+    return map;
+  }, [hotspot.id]);
+  const [clozeValues, setClozeValues] = useState<Record<number, string>>({});
+
+  // 6D. Buckets state (clasificador en cubos)
+  const bucketsCfg = cfg.buckets;
+  const shuffledBucketCards = useMemo(() => {
+    const base = [...(bucketsCfg?.cards || [])];
+    for (let i = base.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [base[i], base[j]] = [base[j], base[i]];
+    }
+    return base;
+  }, [hotspot.id]);
+  const [bucketAssignments, setBucketAssignments] = useState<Record<string, string>>({});
+  const [activeBucketCardId, setActiveBucketCardId] = useState<string | null>(null);
 
   // 6. Order / Match state (barajado siempre para evitar que salga en orden)
   const omCfg = cfg.order_match;
@@ -180,10 +236,26 @@ export default function ChallengeModal({
       if (!pickedItemId) return;
       onSubmit({ item_id: pickedItemId }, pickedItemId);
     } else if (cType === 'sequence') {
-      if (seqTokens.length < seqLength) return;
-      onSubmit({ sequence: seqTokens });
+      if (isSwitchesChallenge) {
+        onSubmit({ sequence: switchStates.map((v) => (v ? '1' : '0')) });
+      } else {
+        if (seqTokens.length < seqLength) return;
+        onSubmit({ sequence: seqTokens });
+      }
     } else if (cType === 'order_match') {
-      if (omCfg?.mode === 'match') {
+      if (clozeCfg) {
+        if (clozeBlankCount === 0) return;
+        const normalizedValues: string[] = [];
+        for (let i = 0; i < clozeBlankCount; i++) {
+          const raw = (clozeValues[i] || '').trim();
+          if (!raw) return;
+          normalizedValues.push(normalizeClozeAnswer(raw));
+        }
+        onSubmit({ expected: normalizedValues });
+      } else if (bucketsCfg) {
+        if (Object.keys(bucketAssignments).length < shuffledBucketCards.length) return;
+        onSubmit({ expected: bucketAssignments });
+      } else if (omCfg?.mode === 'match') {
         if (Object.keys(matchPairs).length < shuffledMatchLeft.length) return;
         onSubmit({ expected: matchPairs });
       } else {
@@ -305,21 +377,95 @@ export default function ChallengeModal({
             </div>
           )}
 
-          {/* 2. CANDADO DE PALABRA / CONTRASEÑA */}
+          {/* 2. CANDADO DE PALABRA / CONTRASEÑA (y DECODIFICADOR CÉSAR / MORSE) */}
           {cType === 'word' && (
-            <div className="space-y-1.5">
-              <input
-                type="text"
-                autoFocus
-                disabled={isDisabled}
-                value={wordInput}
-                onChange={(e) => setWordInput(e.target.value)}
-                placeholder={cfg.placeholder || 'Escribe la palabra o contraseña...'}
-                className="w-full px-4 py-3 rounded-2xl bg-black/50 border border-white/20 text-white font-bold text-sm focus:outline-none focus:border-amber-400"
-              />
-              <p className="text-[11px] text-slate-400">
-                {cfg.case_hint || 'No distingue entre mayúsculas, minúsculas ni tildes.'}
-              </p>
+            <div className="space-y-3">
+              {cfg.cipher && (
+                <div className="p-3.5 rounded-2xl bg-black/45 border border-amber-400/30 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-amber-300">
+                      {cfg.cipher.mode === 'morse' ? '📡 Mensaje en Código Morse' : '🔐 Mensaje Cifrado (César)'}
+                    </span>
+                    {cfg.cipher.hint_shift && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-200">
+                        {cfg.cipher.hint_shift}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-slate-950 border border-white/15 font-mono text-sm sm:text-base font-black tracking-widest text-amber-300 text-center break-all select-all">
+                    {cfg.cipher.encoded_text}
+                  </div>
+
+                  {cfg.cipher.mode === 'caesar' ? (
+                    <div className="space-y-2 pt-1">
+                      <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
+                        <span>Desplazamiento César</span>
+                        <span className="font-mono text-cyan-300">
+                          {caesarShift === 0 ? '0 (Original)' : `−${caesarShift} / +${26 - caesarShift}`}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={25}
+                        value={caesarShift}
+                        onChange={(e) => setCaesarShift(Number(e.target.value))}
+                        className="w-full accent-cyan-400 cursor-pointer"
+                      />
+                      <div className="p-2.5 rounded-xl bg-cyan-950/40 border border-cyan-400/30 text-center">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300/80 mb-0.5">
+                          Vista previa decodificada
+                        </div>
+                        <div className="font-mono text-sm sm:text-base font-black tracking-widest text-cyan-200 break-all">
+                          {shiftCaesar(cfg.cipher.encoded_text || '', (26 - caesarShift) % 26)}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowMorseChart((v) => !v)}
+                        className="w-full py-1.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-[11px] font-bold text-cyan-200 cursor-pointer transition"
+                      >
+                        {showMorseChart ? '▲ Ocultar tabla de referencia Morse' : '▼ Ver tabla de referencia Morse (A–Z, 0–9)'}
+                      </button>
+                      {showMorseChart && (
+                        <div className="grid grid-cols-4 sm:grid-cols-6 gap-1 p-2 rounded-xl bg-slate-950/90 border border-white/10 max-h-44 overflow-y-auto">
+                          {MORSE_TABLE.map((entry) => (
+                            <div
+                              key={entry.char}
+                              className="px-1.5 py-1 rounded-lg bg-white/5 flex items-center justify-between text-[10px] font-mono"
+                            >
+                              <span className="font-black text-amber-300">{entry.char}</span>
+                              <span className="text-slate-200">{entry.code}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <input
+                  type="text"
+                  autoFocus
+                  disabled={isDisabled}
+                  value={wordInput}
+                  onChange={(e) => setWordInput(e.target.value)}
+                  placeholder={
+                    cfg.placeholder ||
+                    (cfg.cipher ? 'Escribe la palabra decodificada...' : 'Escribe la palabra o contraseña...')
+                  }
+                  className="w-full px-4 py-3 rounded-2xl bg-black/50 border border-white/20 text-white font-bold text-sm focus:outline-none focus:border-amber-400"
+                />
+                <p className="text-[11px] text-slate-400">
+                  {cfg.case_hint || 'No distingue entre mayúsculas, minúsculas ni tildes.'}
+                </p>
+              </div>
             </div>
           )}
 
@@ -394,8 +540,64 @@ export default function ChallengeModal({
             </div>
           )}
 
+          {/* 5B. PANEL DE INTERRUPTORES V/F */}
+          {isSwitchesChallenge && (
+            <div className="space-y-2.5">
+              <p className="text-[11px] text-slate-300 font-bold">
+                🎛️ Activa (<span className="text-emerald-300">ON · Verdadero</span>) o apaga (<span className="text-slate-400">OFF · Falso</span>) cada interruptor:
+              </p>
+              <div className="space-y-2">
+                {switchesList.map((sw, idx) => {
+                  const isOn = Boolean(switchStates[idx]);
+                  return (
+                    <button
+                      key={sw.id || idx}
+                      type="button"
+                      disabled={isDisabled}
+                      onClick={() =>
+                        setSwitchStates((prev) => prev.map((v, i) => (i === idx ? !v : v)))
+                      }
+                      className={`w-full p-3 rounded-2xl border text-left flex items-center justify-between gap-3 transition cursor-pointer ${
+                        isOn
+                          ? 'bg-emerald-500/15 border-emerald-400/50 text-white'
+                          : 'bg-black/40 border-white/15 text-slate-200 hover:border-white/30'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className={`w-3 h-3 rounded-full shrink-0 transition ${
+                            isOn
+                              ? 'bg-emerald-400 shadow-[0_0_10px_#34d399]'
+                              : 'bg-slate-600'
+                          }`}
+                        />
+                        <span className="text-xs sm:text-sm font-bold leading-snug">{sw.label}</span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`text-[10px] font-mono font-black px-2 py-0.5 rounded-md ${
+                            isOn ? 'bg-emerald-500/25 text-emerald-300' : 'bg-slate-800 text-slate-400'
+                          }`}
+                        >
+                          {isOn ? 'ON · V' : 'OFF · F'}
+                        </span>
+                        <div
+                          className={`w-11 h-6 rounded-full p-0.5 transition flex items-center ${
+                            isOn ? 'bg-emerald-500 justify-end' : 'bg-slate-700 justify-start'
+                          }`}
+                        >
+                          <div className="w-5 h-5 rounded-full bg-white shadow" />
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* 5. CANDADO DIRECCIONAL / SECUENCIA DE SÍMBOLOS */}
-          {cType === 'sequence' && (
+          {cType === 'sequence' && !isSwitchesChallenge && (
             <div className="space-y-3">
               {/* Casillas introducidas */}
               <div className="flex items-center justify-center gap-2">
@@ -512,8 +714,153 @@ export default function ChallengeModal({
             </div>
           )}
 
+          {/* 6C. TEXTO CON HUECOS (CLOZE) */}
+          {cType === 'order_match' && clozeCfg && (
+            <div className="space-y-3">
+              <p className="text-[11px] text-amber-300 font-bold">
+                📄 Completa todos los huecos del texto:
+              </p>
+              <div className="p-4 rounded-2xl bg-black/40 border border-white/15 text-xs sm:text-sm text-slate-100 leading-8">
+                {clozeParts.map((part, idx) => {
+                  const match = part.match(/^\{\{(\d+)\}\}$/);
+                  if (!match) {
+                    return <span key={idx}>{part}</span>;
+                  }
+                  const blankIdx = Number(match[1]);
+                  const opts = shuffledClozeOptions[blankIdx];
+                  if (opts && opts.length > 0) {
+                    return (
+                      <select
+                        key={idx}
+                        disabled={isDisabled}
+                        value={clozeValues[blankIdx] || ''}
+                        onChange={(e) =>
+                          setClozeValues((prev) => ({ ...prev, [blankIdx]: e.target.value }))
+                        }
+                        className="inline-block mx-1 my-0.5 px-2.5 py-1 rounded-lg bg-slate-900 border-2 border-amber-400/50 focus:border-amber-400 text-amber-200 font-bold text-xs sm:text-sm outline-none cursor-pointer"
+                      >
+                        <option value="">— elegir —</option>
+                        {opts.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    );
+                  }
+                  return (
+                    <input
+                      key={idx}
+                      type="text"
+                      disabled={isDisabled}
+                      value={clozeValues[blankIdx] || ''}
+                      onChange={(e) =>
+                        setClozeValues((prev) => ({ ...prev, [blankIdx]: e.target.value }))
+                      }
+                      placeholder={`hueco ${blankIdx + 1}`}
+                      className="inline-block mx-1 my-0.5 w-32 sm:w-36 px-2.5 py-0.5 rounded-lg bg-slate-950 border-2 border-amber-400/50 focus:border-amber-400 text-amber-200 font-bold text-xs sm:text-sm outline-none"
+                    />
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-slate-400">
+                No distingue entre mayúsculas, minúsculas ni tildes.
+              </p>
+            </div>
+          )}
+
+          {/* 6D. CLASIFICADOR EN CUBOS (BUCKETS) */}
+          {cType === 'order_match' && !clozeCfg && bucketsCfg && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="text-amber-300 font-bold">
+                  🗂️ Clasifica cada tarjeta en su cubo correspondiente:
+                </span>
+                <span className="font-mono font-bold text-slate-300">
+                  {Object.keys(bucketAssignments).length}/{shuffledBucketCards.length}
+                </span>
+              </div>
+
+              {/* Cubos / Categorías (también clicables si hay tarjeta seleccionada) */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {(bucketsCfg.categories || []).map((cat) => {
+                  const assignedCount = Object.values(bucketAssignments).filter((cId) => cId === cat.id).length;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      disabled={isDisabled || !activeBucketCardId}
+                      onClick={() => {
+                        if (!activeBucketCardId) return;
+                        setBucketAssignments((prev) => ({ ...prev, [activeBucketCardId]: cat.id }));
+                        setActiveBucketCardId(null);
+                      }}
+                      className={`p-2.5 rounded-xl border text-center transition ${
+                        activeBucketCardId
+                          ? 'bg-amber-500/15 border-amber-400/60 hover:bg-amber-500/25 cursor-pointer'
+                          : 'bg-black/35 border-white/15'
+                      }`}
+                    >
+                      <div className="text-xs font-black text-white truncate">{cat.label}</div>
+                      <div className="text-[10px] font-bold text-amber-300 mt-0.5">
+                        {assignedCount} {assignedCount === 1 ? 'tarjeta' : 'tarjetas'}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Tarjetas barajadas con píldoras rápidas de categoría */}
+              <div className="space-y-2">
+                {shuffledBucketCards.map((card) => {
+                  const assignedCatId = bucketAssignments[card.id];
+                  const isSelected = activeBucketCardId === card.id;
+                  return (
+                    <div
+                      key={card.id}
+                      onClick={() => !isDisabled && setActiveBucketCardId(isSelected ? null : card.id)}
+                      className={`p-3 rounded-xl border space-y-2 transition cursor-pointer ${
+                        isSelected
+                          ? 'bg-amber-500/20 border-amber-400'
+                          : assignedCatId
+                          ? 'bg-emerald-500/10 border-emerald-400/35'
+                          : 'bg-black/40 border-white/15 hover:border-white/30'
+                      }`}
+                    >
+                      <div className="text-xs font-bold text-white">{card.label}</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(bucketsCfg.categories || []).map((cat) => {
+                          const picked = assignedCatId === cat.id;
+                          return (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              disabled={isDisabled}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setBucketAssignments((prev) => ({ ...prev, [card.id]: cat.id }));
+                                if (activeBucketCardId === card.id) setActiveBucketCardId(null);
+                              }}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                                picked
+                                  ? 'bg-emerald-500 text-slate-950 border-emerald-300 shadow-sm'
+                                  : 'bg-white/5 hover:bg-white/15 border-white/15 text-slate-300'
+                              }`}
+                            >
+                              {picked ? `✓ ${cat.label}` : cat.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* 6. ORDENAR SECUENCIA O EMPAREJAR CONCEPTOS */}
-          {cType === 'order_match' && !cfg.image_target && omCfg && (
+          {cType === 'order_match' && !cfg.image_target && !clozeCfg && !bucketsCfg && omCfg && (
             omCfg.mode === 'match' ? (
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
