@@ -13,6 +13,70 @@ interface AiEscapeModalProps {
   onCreated: (roomId: string) => void;
 }
 
+type ChallengeCountKey =
+  | 'quiz'
+  | 'numeric'
+  | 'word'
+  | 'cipher'
+  | 'switches'
+  | 'cloze'
+  | 'buckets'
+  | 'order_match'
+  | 'sequence'
+  | 'item'
+  | 'minigame';
+
+const CHALLENGE_COUNT_DEFS: Array<{ key: ChallengeCountKey; label: string; promptLabel: string }> = [
+  { key: 'quiz', label: '📝 Test de temario', promptLabel: 'Test de temario ("quiz")' },
+  { key: 'numeric', label: '🔢 Candado numérico', promptLabel: 'Candado numérico ("numeric")' },
+  { key: 'word', label: '🔤 Palabra / Contraseña', promptLabel: 'Candado de palabra/contraseña ("word")' },
+  { key: 'cipher', label: '🔐 Cifrado César/Morse', promptLabel: 'Cifrado César o Morse ("word" con public_config.cipher)' },
+  { key: 'switches', label: '🎛️ Interruptores V/F', promptLabel: 'Panel de interruptores V/F ("sequence" con public_config.switches)' },
+  { key: 'cloze', label: '📄 Texto con huecos', promptLabel: 'Texto con huecos ("order_match" con public_config.cloze)' },
+  { key: 'buckets', label: '🗂️ Clasificador cubos', promptLabel: 'Clasificador en cubos ("order_match" con public_config.buckets)' },
+  { key: 'order_match', label: '🧩 Ordenar / Emparejar', promptLabel: 'Ordenar pasos o emparejar ("order_match")' },
+  { key: 'sequence', label: '🧭 Secuencia direccional', promptLabel: 'Secuencia direccional ("sequence")' },
+  { key: 'item', label: '🔑 Objeto inventario', promptLabel: 'Uso de objeto de inventario ("item")' },
+  { key: 'minigame', label: '🕹️ Minijuegos arcade', promptLabel: 'Minijuego arcade ("minigame")' },
+];
+
+function buildSuggestedCounts(targetTotal: number): Record<ChallengeCountKey, number> {
+  const counts: Record<ChallengeCountKey, number> = {
+    quiz: 0,
+    numeric: 0,
+    word: 0,
+    cipher: 0,
+    switches: 0,
+    cloze: 0,
+    buckets: 0,
+    order_match: 0,
+    sequence: 0,
+    item: 0,
+    minigame: 0,
+  };
+  const order: ChallengeCountKey[] = [
+    'quiz',
+    'numeric',
+    'word',
+    'minigame',
+    'switches',
+    'cloze',
+    'cipher',
+    'item',
+    'buckets',
+    'order_match',
+    'quiz',
+    'minigame',
+    'numeric',
+    'sequence',
+  ];
+  for (let i = 0; i < Math.max(1, targetTotal); i++) {
+    const k = order[i % order.length];
+    counts[k] += 1;
+  }
+  return counts;
+}
+
 export default function AiEscapeModal({
   teacherId,
   authorName,
@@ -27,8 +91,18 @@ export default function AiEscapeModal({
   const [sceneCount, setSceneCount] = useState(3);
   const [timeLimit, setTimeLimit] = useState(45);
   const [includeDarkRoom, setIncludeDarkRoom] = useState(true);
-  const [includeMinigames, setIncludeMinigames] = useState(true);
   const [isCollaborative, setIsCollaborative] = useState(false);
+  const [challengeCounts, setChallengeCounts] = useState<Record<ChallengeCountKey, number>>(() =>
+    buildSuggestedCounts(8)
+  );
+
+  const totalSelectedChallenges = useMemo(
+    () => Object.values(challengeCounts).reduce((acc, n) => acc + n, 0),
+    [challengeCounts]
+  );
+
+  const suggestedMin = Math.max(2, Math.round(timeLimit / 6.5));
+  const suggestedMax = Math.max(suggestedMin + 1, Math.round(timeLimit / 4.8));
 
   const [copied, setCopied] = useState(false);
   const [jsonInput, setJsonInput] = useState('');
@@ -36,17 +110,24 @@ export default function AiEscapeModal({
   const [importError, setImportError] = useState<string | null>(null);
 
   const generatedPrompt = useMemo(() => {
+    const breakdownLines = CHALLENGE_COUNT_DEFS.filter((d) => (challengeCounts[d.key] || 0) > 0)
+      .map((d) => `  * ${challengeCounts[d.key]} × ${d.promptLabel}`)
+      .join('\n');
+
     return `Actúa como un diseñador experto de Escape Rooms educativos y pedagogía gamificada.
 Crea un Escape Room completo y 100% resoluble en formato JSON estricto (SIN texto fuera del bloque JSON) siguiendo estas indicaciones:
 
 DATOS DEL DOCENTE:
 - Asignatura / Módulo: ${subject.trim() || 'General'}
 - Piel visual: ${skin}
-- Habitaciones principales: ${sceneCount} (puedes añadir 1 o 2 sub-vistas/zooms con parent_scene_id)
-- Duración objetivo: ${timeLimit} minutos
+- Habitaciones principales: EXACTAMENTE ${sceneCount} habitaciones principales (los zooms o sub-vistas con parent_temp_id NO cuentan dentro de este número; añade zooms solo cuando la historia o algún objeto detallado lo necesite).
+- Duración orientativa: ${timeLimit} minutos
 - Incluir al menos 1 habitación a oscuras con linterna (lighting_mode: "dark_flashlight" + dark_overlays): ${includeDarkRoom ? 'SÍ' : 'NO'}
-- Incluir 1 o 2 minijuegos arcade de desconexión (challenge_type: "minigame", minigame_kind en ["dino_jump","wire_connect","simon_says","lockpick","memory_flash","virus_dodge","wave_tuner","pipe_flow"]): ${includeMinigames ? 'SÍ' : 'NO'}
 - Modo colaborativo por roles (collab_mode: "roles" con 2-3 roles y fragmentos): ${isCollaborative ? 'SÍ' : 'NO'}
+
+PRUEBAS SOLICITADAS (TOTAL: ${totalSelectedChallenges} pruebas repartidas entre las ${sceneCount} habitaciones):
+${breakdownLines || '  * Reparte pruebas variadas de temario de forma equilibrada.'}
+(Para los minijuegos arcade usa minigame_kind en ["dino_jump","wire_connect","simon_says","lockpick","memory_flash","virus_dodge","wave_tuner","pipe_flow"]).
 
 HISTORIA, TEMÁTICA Y REPARTO DE CONCEPTOS POR SALAS (RESPETA FIELMENTE ESTA ESTRUCTURA):
 """
@@ -123,7 +204,7 @@ FORMATOS EXACTOS SEGÚN challenge_type (ÚSALOS TAL CUAL):
 - "order_match" + zona en imagen (image_target): public_config: { "prompt": "Toca la zona correcta", "image_target": { "image_url": "", "zones": [{ "id": "target_1", "label": "Zona correcta", "x": 40, "y": 40, "w": 18, "h": 18 }], "show_zones": false } }, solution_config: { "expected": "target_1" }
 - "item" (usar objeto del inventario): PON "required_item_id": "item_1" EN EL HOTSPOT, public_config: { "prompt": "Usa el objeto adecuado" }, solution_config: { "required_item_id": "item_1" }
 - "minigame": public_config: { "prompt": "...", "minigame_kind": "dino_jump | wire_connect | simon_says | lockpick | memory_flash | virus_dodge | wave_tuner | pipe_flow", "minigame_difficulty": "normal" }, solution_config: {}`;
-  }, [themeIdea, subject, notes, skin, sceneCount, timeLimit, includeDarkRoom, includeMinigames, isCollaborative]);
+  }, [themeIdea, subject, notes, skin, sceneCount, timeLimit, includeDarkRoom, isCollaborative, challengeCounts, totalSelectedChallenges]);
 
   const handleCopyPrompt = async () => {
     const ok = await copyTextSafe(generatedPrompt);
@@ -708,27 +789,100 @@ FORMATOS EXACTOS SEGÚN challenge_type (ÚSALOS TAL CUAL):
                 </select>
               </label>
               <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-300">
-                <span>Habitaciones principales</span>
+                <span>Habitaciones (sin zooms)</span>
                 <input
                   type="number"
-                  min={2}
-                  max={6}
+                  min={1}
+                  max={8}
                   value={sceneCount}
-                  onChange={(e) => setSceneCount(Math.max(2, Math.min(6, Number(e.target.value) || 3)))}
+                  onChange={(e) => setSceneCount(Math.max(1, Math.min(8, Number(e.target.value) || 3)))}
                   className="magrana-input w-full px-3 py-2 rounded-xl text-xs font-bold"
                 />
               </label>
               <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-300">
-                <span>Duración (minutos)</span>
+                <span>Tiempo de clase (min)</span>
                 <input
                   type="number"
                   min={15}
                   max={120}
+                  step={5}
                   value={timeLimit}
-                  onChange={(e) => setTimeLimit(Math.max(15, Number(e.target.value) || 45))}
+                  onChange={(e) => setTimeLimit(Math.max(15, Math.min(120, Number(e.target.value) || 45)))}
                   className="magrana-input w-full px-3 py-2 rounded-xl text-xs font-bold"
                 />
               </label>
+            </div>
+
+            {/* Selector visual de tipos y número de pruebas + sugerencia según tiempo */}
+            <div className="rounded-2xl border border-[#D9CEC3] dark:border-slate-700 bg-[#FAF6F2] dark:bg-slate-900/60 p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+                    Tipos y número de pruebas ({totalSelectedChallenges} seleccionadas)
+                  </div>
+                  <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                    Sugerido para <strong>{timeLimit} min</strong>: entre{' '}
+                    <strong className="text-[#78350F] dark:text-amber-300">
+                      {suggestedMin} y {suggestedMax} pruebas
+                    </strong>
+                    . Los zooms se crearán automáticamente según necesidad.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setChallengeCounts(buildSuggestedCounts(Math.round((suggestedMin + suggestedMax) / 2)))}
+                  className="px-3 py-1.5 rounded-xl bg-[#78350F]/10 hover:bg-[#78350F]/20 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 text-[#78350F] dark:text-amber-300 text-[11px] font-extrabold cursor-pointer transition"
+                >
+                  ✨ Aplicar sugerencia ({Math.round((suggestedMin + suggestedMax) / 2)})
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {CHALLENGE_COUNT_DEFS.map((item) => {
+                  const val = challengeCounts[item.key] || 0;
+                  return (
+                    <div
+                      key={item.key}
+                      className={`px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2 text-xs transition ${
+                        val > 0
+                          ? 'bg-white dark:bg-slate-800 border-[#78350F]/45 dark:border-amber-400/40'
+                          : 'bg-white/50 dark:bg-slate-900/40 border-[#D9CEC3]/70 dark:border-slate-800 opacity-75'
+                      }`}
+                    >
+                      <span className="font-bold text-slate-800 dark:text-slate-200 truncate">{item.label}</span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setChallengeCounts((prev) => ({
+                              ...prev,
+                              [item.key]: Math.max(0, (prev[item.key] || 0) - 1),
+                            }))
+                          }
+                          className="w-6 h-6 rounded-lg bg-[#EBE3DA] dark:bg-slate-700 hover:bg-[#D9CEC3] dark:hover:bg-slate-600 text-slate-800 dark:text-white font-black cursor-pointer"
+                        >
+                          −
+                        </button>
+                        <span className="w-5 text-center font-mono font-extrabold text-slate-900 dark:text-white">
+                          {val}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setChallengeCounts((prev) => ({
+                              ...prev,
+                              [item.key]: Math.min(6, (prev[item.key] || 0) + 1),
+                            }))
+                          }
+                          className="w-6 h-6 rounded-lg bg-[#78350F] hover:bg-[#5C280B] text-white font-black cursor-pointer"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="flex flex-wrap gap-4 text-xs font-bold text-slate-700 dark:text-slate-200">
@@ -740,15 +894,6 @@ FORMATOS EXACTOS SEGÚN challenge_type (ÚSALOS TAL CUAL):
                   className="w-4 h-4 accent-[#78350F]"
                 />
                 <span>🔦 Incluir sala a oscuras con linterna</span>
-              </label>
-              <label className="inline-flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={includeMinigames}
-                  onChange={(e) => setIncludeMinigames(e.target.checked)}
-                  className="w-4 h-4 accent-[#78350F]"
-                />
-                <span>🕹️ Incluir minijuegos arcade (dinosaurio, cables…)</span>
               </label>
               <label className="inline-flex items-center gap-2 cursor-pointer">
                 <input
