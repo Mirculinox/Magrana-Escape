@@ -1009,6 +1009,24 @@ export default function RoomEditor() {
                     </label>
                   </div>
 
+                  {/* Opción de hotspot invisible para el alumno */}
+                  <label className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-slate-950/70 border border-white/10 text-[11px] font-bold text-slate-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(activeHotspot.public_config?.hide_hotspot_marker)}
+                      onChange={(e) =>
+                        updateHotspot(activeHotspot.id, {
+                          public_config: {
+                            ...(activeHotspot.public_config || {}),
+                            hide_hotspot_marker: e.target.checked,
+                          },
+                        })
+                      }
+                      className="w-4 h-4 accent-amber-500"
+                    />
+                    <span>👁️ Ocultar zona al alumno (hotspot invisible sobre la imagen)</span>
+                  </label>
+
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     <label className="space-y-1 font-bold text-slate-400">
                       <span>Acción</span>
@@ -1039,18 +1057,47 @@ export default function RoomEditor() {
                       <label className="space-y-1 font-bold text-slate-400">
                         <span>Tipo de reto</span>
                         <select
-                          value={activeHotspot.challenge_type || 'numeric'}
-                          onChange={(e) =>
-                            updateHotspot(activeHotspot.id, { challenge_type: e.target.value as ChallengeType })
+                          value={
+                            activeHotspot.challenge_type === 'order_match' && activeHotspot.public_config?.image_target
+                              ? 'image_target'
+                              : activeHotspot.challenge_type || 'numeric'
                           }
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === 'image_target') {
+                              const existingTarget = activeHotspot.public_config?.image_target || {
+                                image_url: activeScene?.image_url || '',
+                                zones: [{ id: 'target_1', label: 'Zona correcta', x: 40, y: 40, w: 18, h: 18 }],
+                                show_zones: false,
+                              };
+                              updateHotspot(activeHotspot.id, {
+                                challenge_type: 'order_match',
+                                public_config: {
+                                  ...(activeHotspot.public_config || {}),
+                                  image_target: existingTarget,
+                                },
+                              });
+                              updateSecret(activeHotspot.id, {
+                                solution_config: { ...(activeSecret.solution_config || {}), expected: 'target_1' },
+                              });
+                            } else {
+                              const nextPub = { ...(activeHotspot.public_config || {}) };
+                              if (nextPub.image_target) delete nextPub.image_target;
+                              updateHotspot(activeHotspot.id, {
+                                challenge_type: val as ChallengeType,
+                                public_config: nextPub,
+                              });
+                            }
+                          }}
                           className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-white/15 text-white font-bold"
                         >
                           <option value="numeric">🔢 Código numérico</option>
                           <option value="word">🔤 Palabra / Contraseña</option>
                           <option value="quiz">📝 Test de temario</option>
+                          <option value="image_target">🎯 Tocar zona en imagen (Mapa de calor)</option>
                           <option value="item">🔑 Objeto inventario</option>
                           <option value="sequence">🧭 Secuencia direccional</option>
-                          <option value="order_match">🧩 Ordenar pasos</option>
+                          <option value="order_match">🧩 Ordenar / Emparejar</option>
                           <option value="minigame">🕹️ Minijuego arcade</option>
                         </select>
                       </label>
@@ -1390,7 +1437,121 @@ export default function RoomEditor() {
                           </label>
                         )}
 
-                        {cType === 'order_match' && (() => {
+                        {cType === 'order_match' && activeHotspot.public_config?.image_target && (() => {
+                          const itCfg = activeHotspot.public_config.image_target;
+                          const zone = itCfg.zones?.[0] || { id: 'target_1', label: 'Zona correcta', x: 40, y: 40, w: 18, h: 18 };
+                          const saveImageTarget = (patch: Partial<typeof itCfg>) => {
+                            updateHotspot(activeHotspot.id, {
+                              challenge_type: 'order_match',
+                              public_config: {
+                                ...(activeHotspot.public_config || {}),
+                                image_target: { ...itCfg, ...patch },
+                              },
+                            });
+                            updateSecret(activeHotspot.id, {
+                              solution_config: { ...sc, expected: zone.id },
+                            });
+                          };
+                          return (
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <span className="font-bold text-emerald-300">
+                                  🎯 Imagen interactiva (haz clic para situar la zona correcta):
+                                </span>
+                                <label className="px-2.5 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                                  <Upload className="w-3 h-3" />
+                                  <span>Subir imagen</span>
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    className="hidden"
+                                    onChange={async (e) => {
+                                      const f = e.target.files?.[0];
+                                      if (!f || !user?.id || !room) return;
+                                      try {
+                                        const url = await uploadSceneImage(f, user.id, room.id, `target_${activeHotspot.id}`);
+                                        saveImageTarget({ image_url: url });
+                                        showToast('Imagen del reto guardada');
+                                      } catch (err: any) {
+                                        alert(err?.message || 'Error al subir imagen');
+                                      }
+                                    }}
+                                  />
+                                </label>
+                              </div>
+
+                              <div
+                                onClick={(e) => {
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  const xPct = Math.max(0, Math.min(100 - zone.w, ((e.clientX - rect.left) / rect.width) * 100 - zone.w / 2));
+                                  const yPct = Math.max(0, Math.min(100 - zone.h, ((e.clientY - rect.top) / rect.height) * 100 - zone.h / 2));
+                                  saveImageTarget({
+                                    zones: [
+                                      {
+                                        ...zone,
+                                        x: Math.round(xPct * 10) / 10,
+                                        y: Math.round(yPct * 10) / 10,
+                                      },
+                                    ],
+                                  });
+                                }}
+                                className="relative w-full aspect-video rounded-xl overflow-hidden border border-emerald-400/40 bg-black cursor-crosshair select-none"
+                              >
+                                {itCfg.image_url ? (
+                                  <img
+                                    src={itCfg.image_url}
+                                    alt="Zona objetivo"
+                                    draggable={false}
+                                    className="w-full h-full object-contain pointer-events-none"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center text-[11px] text-slate-400">
+                                    Sube una imagen (ej. dentadura, mapa, órgano…)
+                                  </div>
+                                )}
+                                <div
+                                  style={{ left: `${zone.x}%`, top: `${zone.y}%`, width: `${zone.w}%`, height: `${zone.h}%` }}
+                                  className="absolute rounded-lg border-2 border-emerald-400 bg-emerald-400/25 pointer-events-none flex items-center justify-center text-[10px] font-black text-white"
+                                >
+                                  🎯
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-2 gap-2 text-[11px]">
+                                <label className="space-y-0.5 text-slate-400 font-bold">
+                                  <span>Ancho zona (%)</span>
+                                  <input
+                                    type="number"
+                                    min={4}
+                                    max={60}
+                                    value={zone.w}
+                                    onChange={(e) => {
+                                      const nw = Math.max(4, Math.min(60, Number(e.target.value) || 12));
+                                      saveImageTarget({ zones: [{ ...zone, w: nw }] });
+                                    }}
+                                    className="w-full px-2 py-1 rounded bg-slate-950 border border-white/15 text-white text-center font-mono"
+                                  />
+                                </label>
+                                <label className="space-y-0.5 text-slate-400 font-bold">
+                                  <span>Alto zona (%)</span>
+                                  <input
+                                    type="number"
+                                    min={4}
+                                    max={60}
+                                    value={zone.h}
+                                    onChange={(e) => {
+                                      const nh = Math.max(4, Math.min(60, Number(e.target.value) || 12));
+                                      saveImageTarget({ zones: [{ ...zone, h: nh }] });
+                                    }}
+                                    className="w-full px-2 py-1 rounded bg-slate-950 border border-white/15 text-white text-center font-mono"
+                                  />
+                                </label>
+                              </div>
+                            </div>
+                          );
+                        })()}
+
+                        {cType === 'order_match' && !activeHotspot.public_config?.image_target && (() => {
                           const om = activeHotspot.public_config?.order_match || {
                             mode: 'order' as const,
                             items: [

@@ -106,7 +106,7 @@ export default function ChallengeModal({
   const seqLength = Math.max(2, Math.min(8, Number(cfg.sequence_length) || 4));
   const [seqTokens, setSeqTokens] = useState<string[]>([]);
 
-  // 6. Order / Match state
+  // 6. Order / Match state (barajado siempre para evitar que salga en orden)
   const omCfg = cfg.order_match;
   const [orderList, setOrderList] = useState<Array<{ id: string; label: string }>>(() => {
     const base = [...(omCfg?.items || [])];
@@ -114,10 +114,30 @@ export default function ChallengeModal({
       const j = Math.floor(Math.random() * (i + 1));
       [base[i], base[j]] = [base[j], base[i]];
     }
+    if (base.length > 1 && base.every((it, idx) => it.id === (omCfg?.items || [])[idx]?.id)) {
+      base.push(base.shift()!);
+    }
     return base;
   });
+  const shuffledMatchLeft = useMemo(() => {
+    const base = [...(omCfg?.items || [])];
+    for (let i = base.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [base[i], base[j]] = [base[j], base[i]];
+    }
+    return base;
+  }, [hotspot.id]);
+  const shuffledMatchRight = useMemo(() => {
+    const base = [...(omCfg?.right_items || [])];
+    for (let i = base.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [base[i], base[j]] = [base[j], base[i]];
+    }
+    return base;
+  }, [hotspot.id]);
   const [matchPairs, setMatchPairs] = useState<Record<string, string>>({});
   const [activeLeftId, setActiveLeftId] = useState<string | null>(null);
+  const [lastTapPct, setLastTapPct] = useState<{ x: number; y: number } | null>(null);
 
   const hintsRemaining = Math.max(0, (hotspot.hint_count || 0) - unlockedHints.length);
   const isDisabled = submitting || cooldownLeft > 0;
@@ -420,14 +440,66 @@ export default function ChallengeModal({
             </div>
           )}
 
+          {/* 6B. TOCAR ZONA EN IMAGEN (MAPA DE CALOR / PUNTO EXACTO) */}
+          {cType === 'order_match' && cfg.image_target && (
+            <div className="space-y-2.5">
+              <p className="text-[11px] text-amber-300 font-bold">
+                🎯 Toca directamente sobre la zona correcta de la imagen:
+              </p>
+              <div
+                onClick={(e) => {
+                  if (isDisabled) return;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const xPct = ((e.clientX - rect.left) / rect.width) * 100;
+                  const yPct = ((e.clientY - rect.top) / rect.height) * 100;
+                  setLastTapPct({ x: xPct, y: yPct });
+                  const hit = (cfg.image_target?.zones || []).find(
+                    (z) => xPct >= z.x && xPct <= z.x + z.w && yPct >= z.y && yPct <= z.y + z.h
+                  );
+                  onSubmit({ expected: hit ? hit.id : '__miss__' });
+                }}
+                className="relative w-full aspect-video rounded-2xl overflow-hidden border-2 border-white/20 bg-black cursor-crosshair select-none"
+              >
+                {cfg.image_target.image_url ? (
+                  <img
+                    src={cfg.image_target.image_url}
+                    alt={hotspot.title}
+                    draggable={false}
+                    className="w-full h-full object-contain pointer-events-none"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-xs text-slate-400">
+                    Sin imagen configurada en este reto
+                  </div>
+                )}
+
+                {cfg.image_target.show_zones &&
+                  (cfg.image_target.zones || []).map((z) => (
+                    <div
+                      key={z.id}
+                      style={{ left: `${z.x}%`, top: `${z.y}%`, width: `${z.w}%`, height: `${z.h}%` }}
+                      className="absolute rounded-lg border-2 border-dashed border-amber-400/60 bg-amber-400/10 pointer-events-none"
+                    />
+                  ))}
+
+                {lastTapPct && (
+                  <div
+                    style={{ left: `${lastTapPct.x}%`, top: `${lastTapPct.y}%` }}
+                    className="absolute -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full border-2 border-amber-400 bg-amber-400/25 pointer-events-none animate-ping"
+                  />
+                )}
+              </div>
+            </div>
+          )}
+
           {/* 6. ORDENAR SECUENCIA O EMPAREJAR CONCEPTOS */}
-          {cType === 'order_match' && omCfg && (
+          {cType === 'order_match' && !cfg.image_target && omCfg && (
             omCfg.mode === 'match' ? (
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <div className="text-[10px] font-black uppercase text-slate-400">Conceptos</div>
-                  {omCfg.items.map((left) => {
-                    const pairedRight = (omCfg.right_items || []).find(
+                  {shuffledMatchLeft.map((left) => {
+                    const pairedRight = shuffledMatchRight.find(
                       (r) => r.id === matchPairs[left.id]
                     );
                     return (
@@ -453,7 +525,7 @@ export default function ChallengeModal({
                 </div>
                 <div className="space-y-1.5">
                   <div className="text-[10px] font-black uppercase text-slate-400">Parejas</div>
-                  {(omCfg.right_items || []).map((right) => (
+                  {shuffledMatchRight.map((right) => (
                     <button
                       key={right.id}
                       type="button"
@@ -508,15 +580,17 @@ export default function ChallengeModal({
             )
           )}
 
-          {/* Botón enviar */}
-          <button
-            type="submit"
-            disabled={isDisabled}
-            className={`w-full py-3 rounded-2xl font-black text-sm inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 transition ${skinMeta.buttonPrimary}`}
-          >
-            {cType === 'item' ? <KeyRound className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
-            <span>{submitting ? 'Comprobando...' : 'Probar solución'}</span>
-          </button>
+          {/* Botón enviar (oculto en tocar zona en imagen porque envía al pulsar) */}
+          {!(cType === 'order_match' && cfg.image_target) && (
+            <button
+              type="submit"
+              disabled={isDisabled}
+              className={`w-full py-3 rounded-2xl font-black text-sm inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 transition ${skinMeta.buttonPrimary}`}
+            >
+              {cType === 'item' ? <KeyRound className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+              <span>{submitting ? 'Comprobando...' : 'Probar solución'}</span>
+            </button>
+          )}
         </form>
         )}
 

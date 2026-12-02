@@ -27,8 +27,14 @@ export default function WireConnectGame({ difficulty, failsCount, onWin, onFail 
   const timeLimitSec = (difficulty === 'easy' ? 32 : difficulty === 'hard' ? 22 : 28) + (assist ? 8 : 0);
 
   const [seed, setSeed] = useState(0);
-  const leftWires = useMemo(() => WIRE_PALETTE.slice(0, wireCount), [wireCount, seed]);
-  const rightWires = useMemo(() => shuffle(WIRE_PALETTE.slice(0, wireCount)), [wireCount, seed]);
+  const leftWires = useMemo(() => shuffle(WIRE_PALETTE).slice(0, wireCount), [wireCount, seed]);
+  const rightWires = useMemo(() => {
+    let arr = shuffle(leftWires);
+    if (arr.length > 1 && arr.every((w, i) => w.id === leftWires[i].id)) {
+      arr = [...arr.slice(1), arr[0]];
+    }
+    return arr;
+  }, [leftWires]);
 
   const [selectedLeft, setSelectedLeft] = useState<string | null>(null);
   const [connected, setConnected] = useState<Record<string, boolean>>({});

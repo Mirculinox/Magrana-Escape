@@ -128,8 +128,24 @@ export interface OrderMatchPublicConfig {
   right_items?: Array<{ id: string; label: string }>;
 }
 
+export interface ImageTargetZone {
+  id: string;
+  label?: string;
+  x: number; // 0..100 %
+  y: number; // 0..100 %
+  w: number; // 0..100 %
+  h: number; // 0..100 %
+}
+
+export interface ImageTargetConfig {
+  image_url: string;
+  zones: ImageTargetZone[];
+  show_zones?: boolean;
+}
+
 export interface HotspotPublicConfig {
   prompt?: string;
+  hide_hotspot_marker?: boolean;
   // numeric
   digits?: number;
   // word
@@ -144,6 +160,8 @@ export interface HotspotPublicConfig {
   sequence_length?: number;
   // order_match
   order_match?: OrderMatchPublicConfig;
+  // image_target (mapa de calor / tocar zona exacta en imagen)
+  image_target?: ImageTargetConfig;
   // minigame
   minigame_kind?: MinigameKind;
   minigame_difficulty?: 'easy' | 'normal' | 'hard';

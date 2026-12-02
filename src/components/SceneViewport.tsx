@@ -209,9 +209,10 @@ export default function SceneViewport({
           {/* Hotspots interactivos (coordenadas en porcentaje 0..100%) */}
           {hotspots.map((hs) => {
             const isSolved = solvedSet.has(hs.id);
+            const isInvisibleToStudent = Boolean(hs.public_config?.hide_hotspot_marker) && !debugRevealAll && !isSolved;
             const hasSticker = Boolean(hs.sticker_icon);
             const showHighlight =
-              debugRevealAll || scanActive || !activeImageUrl || hasSticker;
+              !isInvisibleToStudent && (debugRevealAll || scanActive || !activeImageUrl || hasSticker);
             const isLockedByPrereq =
               (hs.required_hotspot_ids || []).some((reqId) => !solvedSet.has(reqId));
 
@@ -226,9 +227,15 @@ export default function SceneViewport({
                   width: `${hs.w}%`,
                   height: `${hs.h}%`,
                 }}
-                title={explorationMode === 'guided' || isSolved || debugRevealAll ? hs.title : undefined}
+                title={
+                  !isInvisibleToStudent && (explorationMode === 'guided' || isSolved || debugRevealAll)
+                    ? hs.title
+                    : undefined
+                }
                 className={`absolute rounded-xl transition flex flex-col items-center justify-center gap-0.5 cursor-pointer group ${
-                  showHighlight
+                  isInvisibleToStudent
+                    ? 'bg-transparent border border-transparent'
+                    : showHighlight
                     ? isSolved
                       ? 'bg-emerald-500/20 border-2 border-emerald-400/70 hover:bg-emerald-500/30'
                       : scanActive
@@ -237,21 +244,21 @@ export default function SceneViewport({
                     : 'bg-transparent hover:bg-amber-400/15 border border-transparent hover:border-amber-300/60'
                 }`}
               >
-                {hs.sticker_icon && (
+                {!isInvisibleToStudent && hs.sticker_icon && (
                   <span className="text-xl sm:text-2xl drop-shadow-md leading-none">
                     {hs.sticker_icon}
                   </span>
                 )}
-                {(showHighlight || isSolved) && (
+                {!isInvisibleToStudent && (showHighlight || isSolved) && (
                   <span className="px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] sm:text-[11px] font-bold leading-tight max-w-full truncate">
                     {isSolved ? '✓ ' : isLockedByPrereq ? '🔒 ' : ''}
                     {hs.title}
                   </span>
                 )}
-                {isSolved && !showHighlight && (
+                {!isInvisibleToStudent && isSolved && !showHighlight && (
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 drop-shadow" />
                 )}
-                {isLockedByPrereq && !showHighlight && (
+                {!isInvisibleToStudent && isLockedByPrereq && !showHighlight && (
                   <Lock className="w-3.5 h-3.5 text-amber-300/70 opacity-0 group-hover:opacity-100" />
                 )}
               </button>
