@@ -29,6 +29,7 @@ interface ChallengeModalProps {
   initialItemId?: string | null;
   unlockedHints: UnlockedHint[];
   cooldownUntilIso?: string | null;
+  wrongAttemptsCount?: number;
   minigameFails?: number;
   submitting?: boolean;
   feedback?: { kind: 'error' | 'info' | 'success'; text: string } | null;
@@ -52,6 +53,7 @@ export default function ChallengeModal({
   initialItemId,
   unlockedHints,
   cooldownUntilIso,
+  wrongAttemptsCount = 0,
   minigameFails = 0,
   submitting = false,
   feedback,
@@ -313,7 +315,11 @@ export default function ChallengeModal({
         {cooldownLeft > 0 && (
           <div className="p-3 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-200 text-xs font-bold flex items-center gap-2">
             <Clock className="w-4 h-4 shrink-0" />
-            <span>Bloqueo temporal anti fuerza bruta: espera {cooldownLeft} s para volver a intentar.</span>
+            <span>
+              {wrongAttemptsCount > 0
+                ? `Espera progresiva (error n.º ${wrongAttemptsCount}): espera ${cooldownLeft} s antes de volver a intentarlo. Repasa las pistas.`
+                : `Bloqueo temporal anti fuerza bruta: espera ${cooldownLeft} s para volver a intentar.`}
+            </span>
           </div>
         )}
 
@@ -986,7 +992,13 @@ export default function ChallengeModal({
               className={`w-full py-3 rounded-2xl font-black text-sm inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 transition ${skinMeta.buttonPrimary}`}
             >
               {cType === 'item' ? <KeyRound className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
-              <span>{submitting ? 'Comprobando...' : 'Probar solución'}</span>
+              <span>
+                {submitting
+                  ? 'Comprobando...'
+                  : cooldownLeft > 0
+                  ? `Espera ${cooldownLeft} s...`
+                  : 'Probar solución'}
+              </span>
             </button>
           )}
         </form>

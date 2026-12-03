@@ -54,6 +54,84 @@ function normalizeSpanish(s: string): string {
     .replace(/\s+/g, ' ');
 }
 
+const PROGRESSIVE_COOLDOWN_SECONDS = [5, 12, 25, 45, 60];
+
+function getEscalatedCooldownSeconds(errorCount: number): number {
+  const idx = Math.max(0, Math.min(errorCount - 1, PROGRESSIVE_COOLDOWN_SECONDS.length - 1));
+  return PROGRESSIVE_COOLDOWN_SECONDS[idx];
+}
+
+function formatSolvedAnswerSummary(
+  hs: EscapeHotspot,
+  answer: Record<string, any> | undefined,
+  inventory: { id: string; name: string; icon: string }[]
+): string[] {
+  if (!answer) return [];
+  const cfg = hs.public_config || {};
+  const cType = hs.challenge_type || 'word';
+
+  if (cType === 'numeric' && answer.code !== undefined) {
+    return [`Código introducido: ${String(answer.code)}`];
+  }
+  if (cType === 'word' && answer.word !== undefined) {
+    return [`Respuesta introducida: «${String(answer.word)}»`];
+  }
+  if (cType === 'item' && answer.item_id) {
+    const it = inventory.find((i) => i.id === answer.item_id);
+    return [it ? `Objeto utilizado: ${it.icon} ${it.name}` : 'Objeto del inventario utilizado'];
+  }
+  if (cType === 'minigame') {
+    return ['Minijuego superado correctamente'];
+  }
+  if (cType === 'quiz' && Array.isArray(answer.answers)) {
+    const qs = cfg.questions || [];
+    return qs.map((q, i) => {
+      const qText = (q as any).question || (q as any).text || (q as any).pregunta || `Pregunta ${i + 1}`;
+      const chosenIdx = answer.answers[i];
+      const chosenText = q.options?.[chosenIdx] ?? '—';
+      return `${i + 1}. ${qText} → ${chosenText}`;
+    });
+  }
+  if (cType === 'sequence' && Array.isArray(answer.sequence)) {
+    if (Array.isArray(cfg.switches) && cfg.switches.length > 0) {
+      return cfg.switches.map((sw, i) => `${sw.label}: ${answer.sequence[i] === '1' ? 'Verdadero (ON)' : 'Falso (OFF)'}`);
+    }
+    const arrowMap: Record<string, string> = { U: '↑', D: '↓', L: '←', R: '→' };
+    return [`Secuencia: ${answer.sequence.map((t: string) => arrowMap[t] || t).join(' ')}`];
+  }
+  if (cType === 'order_match') {
+    if (cfg.cloze && Array.isArray(answer.expected)) {
+      const filled = (cfg.cloze.text_template || '').replace(/\{\{(\d+)\}\}/g, (_m, idxStr) => {
+        const val = answer.expected[Number(idxStr)] || '___';
+        return `[${val}]`;
+      });
+      return [filled || `Huecos: ${answer.expected.join(', ')}`];
+    }
+    if (cfg.buckets && answer.expected && typeof answer.expected === 'object') {
+      const buckets = cfg.buckets.categories || [];
+      const cards = cfg.buckets.cards || [];
+      return buckets.map((b) => {
+        const assigned = cards
+          .filter((c) => answer.expected[c.id] === b.id)
+          .map((c) => c.label);
+        return `${b.label}: ${assigned.length > 0 ? assigned.join(', ') : '—'}`;
+      });
+    }
+    if (cfg.image_target) {
+      return ['Zona correcta localizada en la imagen'];
+    }
+    const omCfg = cfg.order_match;
+    if (omCfg?.mode === 'match' && answer.expected && typeof answer.expected === 'object') {
+      return (omCfg.items || []).map((it) => `${it.label} → ${answer.expected[it.id] || '—'}`);
+    }
+    if (Array.isArray(answer.expected)) {
+      const labelById = new Map((omCfg?.items || []).map((it) => [it.id, it.label]));
+      return answer.expected.map((id: string, idx: number) => `${idx + 1}. ${labelById.get(id) || id}`);
+    }
+  }
+  return [];
+}
+
 function formatClock(totalSeconds: number): string {
   const s = Math.max(0, Math.floor(totalSeconds));
   const mm = Math.floor(s / 60);
@@ -124,7 +202,17 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
   const [activeChallengeHs, setActiveChallengeHs] = useState<EscapeHotspot | null>(null);
   const [challengeFeedback, setChallengeFeedback] = useState<{ kind: 'error' | 'info' | 'success'; text: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [rewardModal, setRewardModal] = useState<{ title: string; reward: RewardPayload } | null>(null);
+  const [rewardModal, setRewardModal] = useState<{
+    title: string;
+    reward: RewardPayload;
+    solvedHotspot?: EscapeHotspot;
+    solvedAnswer?: Record<string, any>;
+    unlockedHints?: { level?: number; text: string }[];
+  } | null>(null);
+  const [solvedAnswers, setSolvedAnswers] = useState<Record<string, Record<string, any>>>({});
+  const [wrongAttemptsByHotspot, setWrongAttemptsByHotspot] = useState<Record<string, number>>({});
+  const [localCooldownUntil, setLocalCooldownUntil] = useState<Record<string, string>>({});
+  const [visitedRoomIds, setVisitedRoomIds] = useState<string[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [muted, setMuted] = useState(true);
   const [debugRevealAll, setDebugRevealAll] = useState(false);
@@ -133,6 +221,67 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 3200);
+  }, []);
+
+  // Restaurar estado local del run (respuestas resueltas, errores/cooldown progresivo y salas visitadas)
+  useEffect(() => {
+    if (!run?.id) return;
+    try {
+      const raw = localStorage.getItem(`magrana_escape_playstate_${run.id}`);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed?.solvedAnswers && typeof parsed.solvedAnswers === 'object') {
+        setSolvedAnswers(parsed.solvedAnswers);
+      }
+      if (parsed?.wrongAttemptsByHotspot && typeof parsed.wrongAttemptsByHotspot === 'object') {
+        setWrongAttemptsByHotspot(parsed.wrongAttemptsByHotspot);
+      }
+      if (parsed?.localCooldownUntil && typeof parsed.localCooldownUntil === 'object') {
+        setLocalCooldownUntil(parsed.localCooldownUntil);
+      }
+      if (Array.isArray(parsed?.visitedRoomIds)) {
+        setVisitedRoomIds(parsed.visitedRoomIds);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [run?.id]);
+
+  // Persistir estado local del run
+  useEffect(() => {
+    if (!run?.id) return;
+    try {
+      localStorage.setItem(
+        `magrana_escape_playstate_${run.id}`,
+        JSON.stringify({
+          solvedAnswers,
+          wrongAttemptsByHotspot,
+          localCooldownUntil,
+          visitedRoomIds,
+        })
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [run?.id, solvedAnswers, wrongAttemptsByHotspot, localCooldownUntil, visitedRoomIds]);
+
+  // Registrar automáticamente las habitaciones principales que el alumno visita realmente
+  useEffect(() => {
+    if (!run?.current_scene_id || scenes.length === 0) return;
+    const sc = scenes.find((s) => s.id === run.current_scene_id);
+    const mainId = sc?.parent_scene_id || sc?.id;
+    if (!mainId) return;
+    setVisitedRoomIds((prev) => (prev.includes(mainId) ? prev : [...prev, mainId]));
+  }, [run?.current_scene_id, scenes]);
+
+  const registerWrongAttemptCooldown = useCallback((hotspotId: string) => {
+    setWrongAttemptsByHotspot((prev) => {
+      const nextCount = (prev[hotspotId] || 0) + 1;
+      const waitSec = getEscalatedCooldownSeconds(nextCount);
+      const untilIso = new Date(Date.now() + waitSec * 1000).toISOString();
+      setLocalCooldownUntil((prevCd) => ({ ...prevCd, [hotspotId]: untilIso }));
+      return { ...prev, [hotspotId]: nextCount };
+    });
   }, []);
 
   // Load teacher's own room when in /preview/:roomId
@@ -496,10 +645,18 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
 
     if (!ok) {
       escapeSound.playError();
-      setChallengeFeedback({ kind: 'error', text: 'Incorrecto. Revisa las pistas o busca más información en las salas.' });
+      const nextErrCount = (wrongAttemptsByHotspot[hs.id] || 0) + 1;
+      const waitSec = getEscalatedCooldownSeconds(nextErrCount);
+      registerWrongAttemptCooldown(hs.id);
+      setChallengeFeedback({
+        kind: 'error',
+        text: `Incorrecto (error n.º ${nextErrCount}). Espera ${waitSec} s antes de volver a intentarlo y revisa las pistas.`,
+      });
       setRun({ ...run, wrong_attempts_count: run.wrong_attempts_count + 1 });
       return;
     }
+
+    setSolvedAnswers((prev) => ({ ...prev, [hs.id]: answer }));
 
     const reward = secret?.reward_payload || {};
     const nextInv = [...run.inventory];
@@ -593,14 +750,16 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
       return;
     }
 
-    // Reto o salida
+    // Reto o salida ya resuelto: mostrar la prueba, la respuesta dada y la pista/recompensa
     if (solved) {
-      const prevReward = run.unlocked_rewards?.[hs.id];
-      if (prevReward) {
-        setRewardModal({ title: `✓ ${hs.title} (resuelto)`, reward: prevReward });
-      } else {
-        showToast(`✓ «${hs.title}» ya está resuelto.`);
-      }
+      const prevReward = run.unlocked_rewards?.[hs.id] || {};
+      setRewardModal({
+        title: `✓ ${hs.title} (resuelto)`,
+        reward: prevReward,
+        solvedHotspot: hs,
+        solvedAnswer: solvedAnswers[hs.id],
+        unlockedHints: run.unlocked_hints?.[hs.id] || [],
+      });
       return;
     }
 
@@ -638,9 +797,16 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
       if (data?.run) setRun(data.run as EscapeRun);
       if (!data?.ok) {
         escapeSound.playError();
-        setChallengeFeedback({ kind: 'error', text: data?.message || 'Solución incorrecta.' });
+        const nextErrCount = (wrongAttemptsByHotspot[activeChallengeHs.id] || 0) + 1;
+        const waitSec = getEscalatedCooldownSeconds(nextErrCount);
+        registerWrongAttemptCooldown(activeChallengeHs.id);
+        setChallengeFeedback({
+          kind: 'error',
+          text: `${data?.message || 'Solución incorrecta.'} (Error n.º ${nextErrCount} · espera ${waitSec} s)`,
+        });
         return;
       }
+      setSolvedAnswers((prev) => ({ ...prev, [activeChallengeHs.id]: answer }));
       setActiveChallengeHs(null);
       setChallengeFeedback(null);
       setSelectedItemId(null);
@@ -1123,23 +1289,20 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                 </div>
               )}
 
-              {/* Mapa de salas principales */}
+              {/* Mapa de salas principales (solo navegables las ya desbloqueadas/visitadas) */}
               {mainRooms.length > 1 && (() => {
                 const solvedSet = new Set(run?.solved_hotspot_ids || []);
-                const invIds = new Set((run?.inventory || []).map((i) => i.id));
+                const inspectedSet = new Set(run?.inspected_hotspot_ids || []);
+                const visitedSet = new Set(visitedRoomIds);
                 const isRoomUnlocked = (sc: EscapeScene): boolean => {
+                  if (isTeacherPreview) return true;
                   if (sc.is_start) return true;
+                  if (visitedSet.has(sc.id)) return true;
                   if (currentScene?.id === sc.id || currentScene?.parent_scene_id === sc.id) return true;
                   const portalsToRoom = hotspots.filter(
                     (h) => h.action_type === 'portal' && h.target_scene_id === sc.id
                   );
-                  if (portalsToRoom.length === 0) return false;
-                  return portalsToRoom.some((p) => {
-                    if (solvedSet.has(p.id)) return true;
-                    const reqsOk = (p.required_hotspot_ids || []).every((id) => solvedSet.has(id));
-                    const itemOk = !p.required_item_id || invIds.has(p.required_item_id);
-                    return reqsOk && itemOk;
-                  });
+                  return portalsToRoom.some((p) => solvedSet.has(p.id) || inspectedSet.has(p.id));
                 };
 
                 return (
@@ -1152,6 +1315,21 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                       {mainRooms.map((sc) => {
                         const isCurrent = currentScene?.id === sc.id || currentScene?.parent_scene_id === sc.id;
                         const unlocked = isRoomUnlocked(sc);
+                        if (!unlocked) {
+                          return (
+                            <div
+                              key={sc.id}
+                              aria-disabled="true"
+                              title="Habitación bloqueada. Descubre y abre el acceso desde el escenario."
+                              className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 bg-black/20 text-slate-500 border border-white/5 select-none cursor-not-allowed opacity-70"
+                            >
+                              <span className="truncate flex items-center gap-1.5">
+                                <span className="text-[11px]">🔒</span>
+                                <span className="truncate">Sala bloqueada</span>
+                              </span>
+                            </div>
+                          );
+                        }
                         return (
                           <button
                             key={sc.id}
@@ -1159,17 +1337,6 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                             onClick={() => {
                               if (!run) return;
                               if (currentScene?.id === sc.id) return;
-                              if (!unlocked) {
-                                escapeSound.playError();
-                                const portal = hotspots.find(
-                                  (h) => h.action_type === 'portal' && h.target_scene_id === sc.id
-                                );
-                                showToast(
-                                  portal?.public_config?.locked_message ||
-                                    `🔒 La habitación «${sc.title}» está cerrada. Resuelve los enigmas anteriores para abrirla.`
-                                );
-                                return;
-                              }
                               escapeSound.playClick();
                               setRun({ ...run, current_scene_id: sc.id });
                               if (!isLocalPlay) {
@@ -1179,13 +1346,10 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                             className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 transition cursor-pointer ${
                               isCurrent
                                 ? 'bg-white/15 text-white border border-white/25'
-                                : unlocked
-                                ? 'bg-black/30 hover:bg-white/10 text-slate-200 border border-white/10'
-                                : 'bg-black/25 hover:bg-rose-500/10 text-slate-400 border border-white/5'
+                                : 'bg-black/30 hover:bg-white/10 text-slate-200 border border-white/10'
                             }`}
                           >
                             <span className="truncate flex items-center gap-1.5">
-                              {!unlocked && <span className="text-[11px]">🔒</span>}
                               <span className="truncate">{sc.title}</span>
                             </span>
                             <span className="flex items-center gap-1 shrink-0">
@@ -1228,14 +1392,21 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
       )}
 
       {/* Modal Reto / Candado */}
-      {activeChallengeHs && run && (
+      {activeChallengeHs && run && (() => {
+        const serverCd = run.cooldown_until?.[activeChallengeHs.id] || null;
+        const localCd = localCooldownUntil[activeChallengeHs.id] || null;
+        const serverTs = serverCd ? new Date(serverCd).getTime() : 0;
+        const localTs = localCd ? new Date(localCd).getTime() : 0;
+        const effectiveCd = localTs >= serverTs ? localCd : serverCd;
+        return (
         <ChallengeModal
           hotspot={activeChallengeHs}
           skin={room.theme_skin}
           inventory={run.inventory}
           initialItemId={selectedItemId}
           unlockedHints={run.unlocked_hints?.[activeChallengeHs.id] || []}
-          cooldownUntilIso={run.cooldown_until?.[activeChallengeHs.id] || null}
+          cooldownUntilIso={effectiveCd}
+          wrongAttemptsCount={wrongAttemptsByHotspot[activeChallengeHs.id] || 0}
           minigameFails={run.minigame_fails?.[activeChallengeHs.id] || 0}
           submitting={submitting}
           feedback={challengeFeedback}
@@ -1254,9 +1425,10 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
           }}
           onRequestHint={handleRequestHint}
         />
-      )}
+        );
+      })()}
 
-      {/* Modal Recompensa / Pista */}
+      {/* Modal Recompensa / Pista / Revisión de prueba resuelta */}
       {rewardModal && (
         <div
           onClick={() => setRewardModal(null)}
@@ -1264,23 +1436,84 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className={`max-w-md w-full max-h-[90vh] overflow-y-auto rounded-3xl border p-6 space-y-4 shadow-2xl animate-fade-in ${skinMeta.panelBg} ${skinMeta.panelBorder}`}
+            className={`max-w-lg w-full max-h-[90vh] overflow-y-auto rounded-3xl border p-6 space-y-4 shadow-2xl animate-fade-in ${skinMeta.panelBg} ${skinMeta.panelBorder}`}
           >
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-black text-white">{rewardModal.title}</h3>
+              <div className="space-y-0.5 min-w-0">
+                {rewardModal.solvedHotspot && (
+                  <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/35">
+                    ✅ Prueba superada
+                  </span>
+                )}
+                <h3 className="text-base font-black text-white truncate">{rewardModal.title}</h3>
+              </div>
               <button
                 type="button"
                 onClick={() => setRewardModal(null)}
-                className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 cursor-pointer"
+                className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {rewardModal.solvedHotspot && (
+              <div className="space-y-3">
+                {rewardModal.solvedHotspot.public_config?.prompt && (
+                  <div className="p-3.5 rounded-2xl bg-black/35 border border-white/10 space-y-1">
+                    <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                      Enunciado de la prueba
+                    </div>
+                    <p className="text-xs sm:text-sm text-slate-200 leading-relaxed whitespace-pre-wrap">
+                      {rewardModal.solvedHotspot.public_config.prompt}
+                    </p>
+                  </div>
+                )}
+
+                {(() => {
+                  const lines = formatSolvedAnswerSummary(
+                    rewardModal.solvedHotspot,
+                    rewardModal.solvedAnswer,
+                    run?.inventory || []
+                  );
+                  if (lines.length === 0) return null;
+                  return (
+                    <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-400/30 space-y-1.5">
+                      <div className="text-[10px] font-black uppercase tracking-wider text-emerald-300">
+                        Tu respuesta
+                      </div>
+                      <ul className="space-y-1 text-xs text-emerald-100 leading-snug">
+                        {lines.map((line, i) => (
+                          <li key={i} className="break-words">{line}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })()}
+
+                {rewardModal.unlockedHints && rewardModal.unlockedHints.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-[10px] font-black uppercase tracking-wider text-amber-300/80">
+                      Pistas usadas en esta prueba
+                    </div>
+                    {rewardModal.unlockedHints.map((h, i) => (
+                      <div
+                        key={i}
+                        className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-200"
+                      >
+                        <span className="font-black">Pista {h.level || i + 1}: </span>
+                        <span>{h.text}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {rewardModal.reward.grant_item && (
               <div className="p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 flex items-center gap-3">
                 <span className="text-3xl">{rewardModal.reward.grant_item.icon}</span>
                 <div>
-                  <div className="text-[10px] font-black uppercase text-emerald-300">Nuevo objeto en inventario</div>
+                  <div className="text-[10px] font-black uppercase text-emerald-300">Objeto obtenido</div>
                   <div className="text-sm font-black text-white">{rewardModal.reward.grant_item.name}</div>
                   <div className="text-xs text-emerald-100/80">{rewardModal.reward.grant_item.description}</div>
                 </div>
