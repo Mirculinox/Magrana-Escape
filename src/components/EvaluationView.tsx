@@ -1,23 +1,44 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertTriangle,
+  BarChart3,
   Calendar,
   ChevronDown,
   ChevronRight,
+  Clock,
   Coins,
   Download,
   ExternalLink,
   GraduationCap,
+  Lightbulb,
   Search,
   Trophy,
+  Users,
 } from 'lucide-react';
 import { supabase } from '../utils/supabase';
-import type { EscapeRoom, EscapeRun, EscapeSession } from '../types/escape';
+import type { EscapeHotspot, EscapeRoom, EscapeRun, EscapeSession } from '../types/escape';
 
 interface EvaluationViewProps {
   teacherId: string;
   rooms: EscapeRoom[];
   controlClasses: Array<{ id: string; name: string }>;
+  initialRoomId?: string;
+}
+
+interface AttemptLogSummary {
+  id: string;
+  session_id: string;
+  run_id: string;
+  hotspot_id: string;
+  is_correct: boolean;
+}
+
+function formatDuration(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  const mm = Math.floor(s / 60);
+  const ss = s % 60;
+  return `${mm}m ${String(ss).padStart(2, '0')}s`;
 }
 
 interface EnrichedRun {
@@ -51,15 +72,32 @@ function formatDayKey(iso?: string | null): { key: string; label: string } {
   };
 }
 
-export default function EvaluationView({ teacherId, rooms, controlClasses }: EvaluationViewProps) {
+export default function EvaluationView({
+  teacherId,
+  rooms,
+  controlClasses,
+  initialRoomId = 'all',
+}: EvaluationViewProps) {
   const [loading, setLoading] = useState(true);
   const [sessions, setSessions] = useState<EscapeSession[]>([]);
   const [runs, setRuns] = useState<EscapeRun[]>([]);
-  const [selectedRoomId, setSelectedRoomId] = useState<string>('all');
+  const [attemptLogs, setAttemptLogs] = useState<AttemptLogSummary[]>([]);
+  const [hotspots, setHotspots] = useState<EscapeHotspot[]>([]);
+  const [selectedRoomId, setSelectedRoomId] = useState<string>(initialRoomId || 'all');
+  const [selectedClassFilter, setSelectedClassFilter] = useState<string>('all');
+  const [selectedSessionId, setSelectedSessionId] = useState<string>('all');
+  const [showAnalytics, setShowAnalytics] = useState<boolean>(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialRoomId) {
+      setSelectedRoomId(initialRoomId);
+      setSelectedSessionId('all');
+    }
+  }, [initialRoomId]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -86,14 +124,30 @@ export default function EvaluationView({ teacherId, rooms, controlClasses }: Eva
       }
 
       const sessIds = sessList.map((s) => s.id);
-      const { data: runsData } = await supabase
-        .from('escape_runs')
-        .select('*')
-        .in('session_id', sessIds)
-        .order('started_at', { ascending: false })
-        .limit(500);
+      const roomIds = Array.from(new Set(sessList.map((s) => s.room_id).filter(Boolean)));
+      const [{ data: runsData }, { data: logsData }, { data: hsData }] = await Promise.all([
+        supabase
+          .from('escape_runs')
+          .select('*')
+          .in('session_id', sessIds)
+          .order('started_at', { ascending: false })
+          .limit(500),
+        supabase
+          .from('escape_attempt_logs')
+          .select('id, session_id, run_id, hotspot_id, is_correct')
+          .in('session_id', sessIds)
+          .limit(2000),
+        roomIds.length > 0
+          ? supabase
+              .from('escape_hotspots')
+              .select('id, room_id, title, action_type, challenge_type')
+              .in('room_id', roomIds)
+          : Promise.resolve({ data: [] }),
+      ]);
 
       setRuns((runsData || []) as EscapeRun[]);
+      setAttemptLogs((logsData || []) as AttemptLogSummary[]);
+      setHotspots((hsData || []) as EscapeHotspot[]);
     } finally {
       setLoading(false);
     }
@@ -121,6 +175,21 @@ export default function EvaluationView({ teacherId, rooms, controlClasses }: Eva
     return m;
   }, [controlClasses]);
 
+  const hotspotById = useMemo(() => {
+    const m = new Map<string, EscapeHotspot>();
+    hotspots.forEach((h) => m.set(h.id, h));
+    return m;
+  }, [hotspots]);
+
+  const filteredSessions = useMemo(() => {
+    return sessions.filter((s) => {
+      if (selectedRoomId !== 'all' && s.room_id !== selectedRoomId) return false;
+      if (selectedClassFilter === 'free' && s.magrana_class_id) return false;
+      if (selectedClassFilter !== 'all' && selectedClassFilter !== 'free' && s.magrana_class_id !== selectedClassFilter) return false;
+      return true;
+    });
+  }, [sessions, selectedRoomId, selectedClassFilter]);
+
   const enriched = useMemo<EnrichedRun[]>(() => {
     const q = searchTerm.trim().toLowerCase();
     return runs
@@ -128,6 +197,9 @@ export default function EvaluationView({ teacherId, rooms, controlClasses }: Eva
         const session = sessionById.get(run.session_id);
         if (!session) return null;
         if (selectedRoomId !== 'all' && run.room_id !== selectedRoomId) return null;
+        if (selectedClassFilter === 'free' && session.magrana_class_id) return null;
+        if (selectedClassFilter !== 'all' && selectedClassFilter !== 'free' && session.magrana_class_id !== selectedClassFilter) return null;
+        if (selectedSessionId !== 'all' && run.session_id !== selectedSessionId) return null;
         const room = roomById.get(run.room_id) || null;
         const className = session.magrana_class_id
           ? classById.get(session.magrana_class_id) || 'Clase de Magrana Control'
@@ -142,7 +214,104 @@ export default function EvaluationView({ teacherId, rooms, controlClasses }: Eva
         return { run, session, room, className, dayKey, dayLabel };
       })
       .filter((x): x is EnrichedRun => Boolean(x));
-  }, [runs, sessionById, roomById, classById, selectedRoomId, searchTerm]);
+  }, [runs, sessionById, roomById, classById, selectedRoomId, selectedClassFilter, selectedSessionId, searchTerm]);
+
+  // Resumen global y analíticas globales del filtro actual (Escape Room / Grupo de Control / Sesión)
+  const globalSummary = useMemo(() => {
+    const totalRuns = enriched.length;
+    const escapedRuns = enriched.filter((e) => e.run.status === 'escaped');
+    const escapeRate = totalRuns > 0 ? Math.round((escapedRuns.length / totalRuns) * 100) : 0;
+
+    const scored = enriched.filter((e) => e.run.score !== null && e.run.score !== undefined);
+    const avgScore =
+      scored.length > 0
+        ? scored.reduce((acc, e) => acc + Number(e.run.score || 0), 0) / scored.length
+        : null;
+
+    const timedRuns = enriched.filter((e) => Number(e.run.elapsed_seconds || 0) > 0);
+    const avgElapsed =
+      timedRuns.length > 0
+        ? timedRuns.reduce((acc, e) => acc + Number(e.run.elapsed_seconds || 0), 0) / timedRuns.length
+        : null;
+
+    const avgErrors =
+      totalRuns > 0
+        ? enriched.reduce((acc, e) => acc + Number(e.run.wrong_attempts_count || 0), 0) / totalRuns
+        : 0;
+    const avgHints =
+      totalRuns > 0
+        ? enriched.reduce((acc, e) => acc + Number(e.run.hints_used_count || 0), 0) / totalRuns
+        : 0;
+
+    // Distribución de notas (normalizada sobre 10)
+    const dist = { sobresaliente: 0, notable: 0, aprobado: 0, suspenso: 0 };
+    for (const e of scored) {
+      const maxS = e.room?.grading_config?.max_score || 10;
+      const norm10 = (Number(e.run.score || 0) / Math.max(1, maxS)) * 10;
+      if (norm10 >= 9) dist.sobresaliente += 1;
+      else if (norm10 >= 7) dist.notable += 1;
+      else if (norm10 >= 5) dist.aprobado += 1;
+      else dist.suspenso += 1;
+    }
+
+    // Dificultad por prueba (cuellos de botella) a partir de escape_attempt_logs
+    const activeRunIds = new Set(enriched.map((e) => e.run.id));
+    const hsStatsMap = new Map<string, { hotspotId: string; title: string; attempts: number; fails: number; ok: number }>();
+    for (const lg of attemptLogs) {
+      if (!activeRunIds.has(lg.run_id)) continue;
+      const hs = hotspotById.get(lg.hotspot_id);
+      const cur = hsStatsMap.get(lg.hotspot_id) || {
+        hotspotId: lg.hotspot_id,
+        title: hs?.title || 'Prueba sin título',
+        attempts: 0,
+        fails: 0,
+        ok: 0,
+      };
+      cur.attempts += 1;
+      if (lg.is_correct) cur.ok += 1;
+      else cur.fails += 1;
+      hsStatsMap.set(lg.hotspot_id, cur);
+    }
+    const challengeDifficulty = Array.from(hsStatsMap.values()).sort((a, b) => b.fails - a.fails);
+
+    // Historial por sesión lanzada
+    const activeSessIds = new Set(enriched.map((e) => e.session.id));
+    const sessionHistory = filteredSessions
+      .filter((s) => selectedSessionId === 'all' || s.id === selectedSessionId)
+      .filter((s) => activeSessIds.has(s.id) || selectedRoomId !== 'all')
+      .map((s) => {
+        const sRuns = enriched.filter((e) => e.session.id === s.id);
+        const sEscaped = sRuns.filter((e) => e.run.status === 'escaped').length;
+        const sScored = sRuns.filter((e) => e.run.score !== null && e.run.score !== undefined);
+        const sAvg =
+          sScored.length > 0
+            ? (sScored.reduce((acc, e) => acc + Number(e.run.score || 0), 0) / sScored.length).toFixed(1)
+            : null;
+        return {
+          session: s,
+          roomTitle: roomById.get(s.room_id)?.title || s.title,
+          className: s.magrana_class_id ? classById.get(s.magrana_class_id) || 'Clase Control' : 'Acceso libre PIN',
+          dayLabel: formatDayKey(s.started_at).label,
+          participants: sRuns.length,
+          escaped: sEscaped,
+          avgScore: sAvg,
+        };
+      });
+
+    return {
+      totalRuns,
+      escapedCount: escapedRuns.length,
+      escapeRate,
+      avgScore,
+      scoredCount: scored.length,
+      avgElapsed,
+      avgErrors,
+      avgHints,
+      dist,
+      challengeDifficulty,
+      sessionHistory,
+    };
+  }, [enriched, attemptLogs, hotspotById, filteredSessions, selectedSessionId, selectedRoomId, roomById, classById]);
 
   // Agrupación 1: por Clase de Magrana Control
   const classGroups = useMemo(() => {
@@ -409,14 +578,17 @@ export default function EvaluationView({ teacherId, rooms, controlClasses }: Eva
   return (
     <div className="space-y-5">
       {/* Filtros superiores */}
-      <div className="magrana-card rounded-2xl p-4 flex flex-wrap items-center gap-3">
-        <div className="flex-1 min-w-[200px]">
+      <div className="magrana-card rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div>
           <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">
-            Filtrar por Escape Room
+            Escape Room
           </label>
           <select
             value={selectedRoomId}
-            onChange={(e) => setSelectedRoomId(e.target.value)}
+            onChange={(e) => {
+              setSelectedRoomId(e.target.value);
+              setSelectedSessionId('all');
+            }}
             className="magrana-input w-full px-3 py-2 rounded-xl text-xs font-bold"
           >
             <option value="all">Todos mis Escape Rooms ({rooms.length})</option>
@@ -428,9 +600,49 @@ export default function EvaluationView({ teacherId, rooms, controlClasses }: Eva
           </select>
         </div>
 
-        <div className="flex-1 min-w-[200px]">
+        <div>
           <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">
-            Buscar alumno, equipo o clase
+            Grupo de Magrana Control
+          </label>
+          <select
+            value={selectedClassFilter}
+            onChange={(e) => {
+              setSelectedClassFilter(e.target.value);
+              setSelectedSessionId('all');
+            }}
+            className="magrana-input w-full px-3 py-2 rounded-xl text-xs font-bold"
+          >
+            <option value="all">Todos los grupos y acceso libre</option>
+            <option value="free">Solo acceso libre por PIN</option>
+            {controlClasses.map((c) => (
+              <option key={c.id} value={c.id}>
+                🎓 {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">
+            Sesión lanzada / finalizada
+          </label>
+          <select
+            value={selectedSessionId}
+            onChange={(e) => setSelectedSessionId(e.target.value)}
+            className="magrana-input w-full px-3 py-2 rounded-xl text-xs font-bold"
+          >
+            <option value="all">Todas las sesiones ({filteredSessions.length})</option>
+            {filteredSessions.map((s) => (
+              <option key={s.id} value={s.id}>
+                PIN {s.pin_code} · {formatDayKey(s.started_at).label} ({s.status === 'finished' ? 'Finalizada' : 'En vivo'})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">
+            Buscar alumno o equipo
           </label>
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -438,12 +650,208 @@ export default function EvaluationView({ teacherId, rooms, controlClasses }: Eva
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Ej. Laura, 1º SMR..."
+              placeholder="Ej. Laura, Equipo A..."
               className="magrana-input w-full pl-8 pr-3 py-2 rounded-xl text-xs"
             />
           </div>
         </div>
       </div>
+
+      {/* Resumen Global + Analíticas globales desplegables */}
+      {!loading && (enriched.length > 0 || globalSummary.sessionHistory.length > 0) && (
+        <div className="magrana-card rounded-2xl p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                <BarChart3 className="w-4 h-4 text-[#78350F] dark:text-amber-400" />
+                <span>
+                  Resumen global
+                  {selectedRoomId !== 'all' && roomById.get(selectedRoomId)
+                    ? ` · ${roomById.get(selectedRoomId)!.title}`
+                    : ''}
+                  {selectedClassFilter !== 'all' && selectedClassFilter !== 'free' && classById.get(selectedClassFilter)
+                    ? ` · ${classById.get(selectedClassFilter)}`
+                    : ''}
+                </span>
+              </h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {globalSummary.sessionHistory.length} sesiones registradas · {globalSummary.totalRuns} participaciones
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowAnalytics((v) => !v)}
+              className="px-3.5 py-2 rounded-xl bg-[#78350F]/10 hover:bg-[#78350F]/20 dark:bg-amber-500/20 dark:hover:bg-amber-500/30 text-[#78350F] dark:text-amber-300 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition"
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              <span>{showAnalytics ? 'Ocultar analíticas globales' : 'Desplegar analíticas globales'}</span>
+              {showAnalytics ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+            </button>
+          </div>
+
+          {/* KPIs principales */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+            <div className="p-3 rounded-xl bg-[#EBE3DA]/50 dark:bg-slate-800/70 border border-[#D9CEC3]/70 dark:border-slate-700/70">
+              <div className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                <Users className="w-3 h-3" /> Participaciones
+              </div>
+              <div className="text-lg font-black text-slate-900 dark:text-white mt-0.5">{globalSummary.totalRuns}</div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400">{globalSummary.escapedCount} escapados</div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25">
+              <div className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+                <Trophy className="w-3 h-3" /> Tasa de éxito
+              </div>
+              <div className="text-lg font-black text-emerald-700 dark:text-emerald-300 mt-0.5">{globalSummary.escapeRate}%</div>
+              <div className="text-[10px] text-emerald-700/75 dark:text-emerald-300/75">completaron el escape</div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-[#78350F]/10 dark:bg-amber-500/10 border border-[#78350F]/25 dark:border-amber-500/25">
+              <div className="text-[10px] font-bold uppercase text-[#78350F] dark:text-amber-300 flex items-center gap-1">
+                <GraduationCap className="w-3 h-3" /> Nota media
+              </div>
+              <div className="text-lg font-black text-[#78350F] dark:text-amber-300 mt-0.5">
+                {globalSummary.avgScore !== null ? globalSummary.avgScore.toFixed(1) : '—'}
+              </div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400">{globalSummary.scoredCount} evaluados</div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/25">
+              <div className="text-[10px] font-bold uppercase text-sky-700 dark:text-sky-300 flex items-center gap-1">
+                <Clock className="w-3 h-3" /> Tiempo medio
+              </div>
+              <div className="text-lg font-black text-sky-700 dark:text-sky-300 mt-0.5">
+                {globalSummary.avgElapsed !== null ? formatDuration(globalSummary.avgElapsed) : '—'}
+              </div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400">por partida</div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/25 col-span-2 sm:col-span-1">
+              <div className="text-[10px] font-bold uppercase text-rose-700 dark:text-rose-300 flex items-center gap-1">
+                <AlertTriangle className="w-3 h-3" /> Fallos / Pistas
+              </div>
+              <div className="text-lg font-black text-rose-700 dark:text-rose-300 mt-0.5">
+                {globalSummary.avgErrors.toFixed(1)} <span className="text-xs font-bold opacity-70">/ {globalSummary.avgHints.toFixed(1)}</span>
+              </div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                <Lightbulb className="w-2.5 h-2.5" /> media por equipo
+              </div>
+            </div>
+          </div>
+
+          {/* Panel desplegable de analíticas globales */}
+          {showAnalytics && (
+            <div className="pt-4 border-t border-[#D9CEC3] dark:border-slate-700/80 grid grid-cols-1 lg:grid-cols-2 gap-4 animate-fade-in">
+              {/* Distribución de notas */}
+              <div className="p-4 rounded-2xl bg-[#F5EFEA]/70 dark:bg-slate-900/60 border border-[#D9CEC3]/70 dark:border-slate-700/70 space-y-3">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                  Distribución de calificaciones (sobre 10)
+                </h3>
+                {globalSummary.scoredCount === 0 ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Aún no hay calificaciones registradas en este filtro.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {[
+                      { label: 'Sobresaliente (9 – 10)', count: globalSummary.dist.sobresaliente, color: 'bg-emerald-500' },
+                      { label: 'Notable (7 – 8,9)', count: globalSummary.dist.notable, color: 'bg-sky-500' },
+                      { label: 'Aprobado (5 – 6,9)', count: globalSummary.dist.aprobado, color: 'bg-amber-500' },
+                      { label: 'Suspenso (< 5)', count: globalSummary.dist.suspenso, color: 'bg-rose-500' },
+                    ].map((row) => {
+                      const pct = Math.round((row.count / Math.max(1, globalSummary.scoredCount)) * 100);
+                      return (
+                        <div key={row.label} className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                            <span>{row.label}</span>
+                            <span>{row.count} ({pct}%)</span>
+                          </div>
+                          <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                            <div className={`h-full rounded-full ${row.color}`} style={{ width: `${pct}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Dificultad por prueba (cuellos de botella) */}
+              <div className="p-4 rounded-2xl bg-[#F5EFEA]/70 dark:bg-slate-900/60 border border-[#D9CEC3]/70 dark:border-slate-700/70 space-y-3">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                  Pruebas con mayor dificultad (fallos registrados)
+                </h3>
+                {globalSummary.challengeDifficulty.length === 0 ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Sin registros de intentos individuales en las sesiones seleccionadas.</p>
+                ) : (
+                  <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                    {globalSummary.challengeDifficulty.slice(0, 8).map((st) => {
+                      const okRate = Math.round((st.ok / Math.max(1, st.attempts)) * 100);
+                      return (
+                        <div key={st.hotspotId} className="space-y-1">
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="font-bold text-slate-800 dark:text-slate-200 truncate">{st.title}</span>
+                            <span className="shrink-0 font-bold text-slate-500 dark:text-slate-400">
+                              <span className="text-rose-600 dark:text-rose-400">{st.fails} fallos</span> · {okRate}% acierto
+                            </span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-rose-500/25 overflow-hidden">
+                            <div className="h-full rounded-full bg-emerald-500" style={{ width: `${okRate}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Historial de sesiones lanzadas */}
+              {globalSummary.sessionHistory.length > 0 && (
+                <div className="lg:col-span-2 p-4 rounded-2xl bg-[#F5EFEA]/70 dark:bg-slate-900/60 border border-[#D9CEC3]/70 dark:border-slate-700/70 space-y-2.5">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    Historial de sesiones lanzadas ({globalSummary.sessionHistory.length})
+                  </h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
+                    {globalSummary.sessionHistory.map((h) => (
+                      <div
+                        key={h.session.id}
+                        className="px-3 py-2.5 rounded-xl bg-white dark:bg-slate-800/90 border border-[#D9CEC3]/70 dark:border-slate-700/70 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-mono font-black text-[#78350F] dark:text-amber-300">{h.session.pin_code}</span>
+                            <span className="font-bold text-slate-900 dark:text-white truncate">{h.roomTitle}</span>
+                            <span
+                              className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                h.session.status === 'finished'
+                                  ? 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                                  : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                              }`}
+                            >
+                              {h.session.status === 'finished' ? 'Finalizada' : h.session.status === 'paused' ? 'Pausa' : 'En vivo'}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {h.dayLabel} · {h.className} · {h.participants} part. · {h.escaped} escapados
+                            {h.avgScore ? ` · Media ${h.avgScore}` : ''}
+                          </div>
+                        </div>
+                        <Link
+                          to={`/session/${h.session.id}`}
+                          title="Abrir Sala de Mando"
+                          className="p-1.5 rounded-lg border border-[#D9CEC3] dark:border-slate-700 text-slate-500 hover:text-[#78350F] dark:hover:text-amber-300 shrink-0"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </Link>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {loading ? (
         <div className="text-center py-14 text-xs text-slate-500 dark:text-slate-400">

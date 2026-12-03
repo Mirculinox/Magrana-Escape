@@ -47,6 +47,7 @@ export default function TeacherDashboard() {
   const navigate = useNavigate();
 
   const [tab, setTab] = useState<'mine' | 'evaluation' | 'community'>('mine');
+  const [evalRoomFilter, setEvalRoomFilter] = useState<string>('all');
   const [selectedFolder, setSelectedFolder] = useState<string>('__all__');
   const [customFolders, setCustomFolders] = useState<string[]>([]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -674,7 +675,12 @@ export default function TeacherDashboard() {
           )}
 
           {tab === 'evaluation' ? (
-            <EvaluationView teacherId={user.id} rooms={rooms} controlClasses={controlClasses} />
+            <EvaluationView
+              teacherId={user.id}
+              rooms={rooms}
+              controlClasses={controlClasses}
+              initialRoomId={evalRoomFilter}
+            />
           ) : tab === 'mine' ? (
             loadingRooms ? (
               <div className="text-center py-16 text-xs text-slate-500 dark:text-slate-400">
@@ -781,6 +787,18 @@ export default function TeacherDashboard() {
                           >
                             <Gamepad2 className="w-3.5 h-3.5" />
                           </Link>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEvalRoomFilter(rm.id);
+                              setTab('evaluation');
+                            }}
+                            className="px-2.5 py-1.5 rounded-xl border border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                            title="Ver historial, resumen global y analíticas de este Escape Room"
+                          >
+                            <ClipboardCheck className="w-3.5 h-3.5 text-[#78350F] dark:text-amber-400" />
+                            <span>Evaluaciones</span>
+                          </button>
                         </div>
                         <button
                           type="button"

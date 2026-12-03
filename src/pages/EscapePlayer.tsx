@@ -54,11 +54,8 @@ function normalizeSpanish(s: string): string {
     .replace(/\s+/g, ' ');
 }
 
-const PROGRESSIVE_COOLDOWN_SECONDS = [5, 12, 25, 45, 60];
-
 function getEscalatedCooldownSeconds(errorCount: number): number {
-  const idx = Math.max(0, Math.min(errorCount - 1, PROGRESSIVE_COOLDOWN_SECONDS.length - 1));
-  return PROGRESSIVE_COOLDOWN_SECONDS[idx];
+  return Math.max(1, errorCount) * 30;
 }
 
 function formatSolvedAnswerSummary(

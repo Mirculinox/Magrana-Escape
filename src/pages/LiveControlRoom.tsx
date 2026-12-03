@@ -12,6 +12,7 @@ import {
   Monitor,
   Pause,
   Play,
+  RefreshCw,
   Send,
   StopCircle,
   Trophy,
@@ -36,6 +37,8 @@ export default function LiveControlRoom() {
   const { sessionId } = useParams<{ sessionId: string }>();
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastSyncAt, setLastSyncAt] = useState<number>(Date.now());
   const [session, setSession] = useState<EscapeSession | null>(null);
   const [room, setRoom] = useState<EscapeRoom | null>(null);
   const [scenes, setScenes] = useState<EscapeScene[]>([]);
@@ -82,14 +85,49 @@ export default function LiveControlRoom() {
       setHotspots((hss || []) as EscapeHotspot[]);
       setRuns((rns || []) as EscapeRun[]);
       setLogs((lgs || []) as AttemptLogRow[]);
+      setLastSyncAt(Date.now());
     } finally {
       setLoading(false);
     }
   }, [sessionId]);
 
+  // Refresco silencioso en vivo (evita tener que recargar la página/iframe)
+  const refreshLiveState = useCallback(
+    async (showSpinner = false) => {
+      if (!sessionId) return;
+      if (showSpinner) setRefreshing(true);
+      try {
+        const [{ data: sess }, { data: rns }, { data: lgs }] = await Promise.all([
+          supabase.from('escape_sessions').select('*').eq('id', sessionId).single(),
+          supabase.from('escape_runs').select('*').eq('session_id', sessionId).order('updated_at', { ascending: false }),
+          supabase
+            .from('escape_attempt_logs')
+            .select('id, run_id, hotspot_id, challenge_type, is_correct, suspect_shortcut')
+            .eq('session_id', sessionId),
+        ]);
+        if (sess) setSession(sess as EscapeSession);
+        if (rns) setRuns(rns as EscapeRun[]);
+        if (lgs) setLogs(lgs as AttemptLogRow[]);
+        setLastSyncAt(Date.now());
+      } finally {
+        if (showSpinner) setRefreshing(false);
+      }
+    },
+    [sessionId]
+  );
+
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  // Auto-refresco silencioso cada 5 segundos como respaldo al Realtime
+  useEffect(() => {
+    if (!sessionId || session?.status === 'finished') return;
+    const poll = setInterval(() => {
+      void refreshLiveState(false);
+    }, 5000);
+    return () => clearInterval(poll);
+  }, [sessionId, session?.status, refreshLiveState]);
 
   // Realtime sync on escape_runs and escape_sessions (0 ms Vercel Fluid CPU)
   useEffect(() => {
@@ -387,11 +425,24 @@ export default function LiveControlRoom() {
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 {runs.length} equipos conectados · {escapedCount} escapados · Extra: +{Math.round((session.extra_seconds || 0) / 60)} min
+                <span className="ml-2 text-emerald-600 dark:text-emerald-400 font-semibold">
+                  · Auto-refresco activo ({new Date(lastSyncAt).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' })})
+                </span>
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => void refreshLiveState(true)}
+              disabled={refreshing}
+              title="Actualizar progreso del alumnado ahora sin salir de la sala"
+              className="px-2.5 py-1.5 rounded-xl border border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              <span>Actualizar</span>
+            </button>
             <button
               type="button"
               onClick={() =>
