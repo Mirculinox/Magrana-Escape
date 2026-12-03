@@ -87,6 +87,7 @@ export default function EvaluationView({
   const [selectedClassFilter, setSelectedClassFilter] = useState<string>('all');
   const [selectedSessionId, setSelectedSessionId] = useState<string>('all');
   const [showAnalytics, setShowAnalytics] = useState<boolean>(false);
+  const [expandedRunDetails, setExpandedRunDetails] = useState<Record<string, boolean>>({});
   const [searchTerm, setSearchTerm] = useState('');
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -428,6 +429,35 @@ export default function EvaluationView({
     URL.revokeObjectURL(url);
   };
 
+  const getRunElapsedSeconds = (run: EscapeRun): number | null => {
+    if (Number(run.elapsed_seconds || 0) > 0) return Number(run.elapsed_seconds);
+    if (run.started_at && run.finished_at) {
+      const diff = Math.floor((new Date(run.finished_at).getTime() - new Date(run.started_at).getTime()) / 1000);
+      if (diff > 0) return diff;
+    }
+    return null;
+  };
+
+  const getStudentChallengeBreakdown = (run: EscapeRun) => {
+    const runLogs = attemptLogs.filter((l) => l.run_id === run.id);
+    const map = new Map<string, { hotspotId: string; title: string; attempts: number; fails: number; solved: boolean }>();
+    for (const lg of runLogs) {
+      const hs = hotspotById.get(lg.hotspot_id);
+      const cur = map.get(lg.hotspot_id) || {
+        hotspotId: lg.hotspot_id,
+        title: hs?.title || 'Prueba',
+        attempts: 0,
+        fails: 0,
+        solved: (run.solved_hotspot_ids || []).includes(lg.hotspot_id),
+      };
+      cur.attempts += 1;
+      if (!lg.is_correct) cur.fails += 1;
+      if (lg.is_correct) cur.solved = true;
+      map.set(lg.hotspot_id, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.fails - a.fails || b.attempts - a.attempts);
+  };
+
   const renderGroupCard = (
     groupId: string,
     title: string,
@@ -488,12 +518,17 @@ export default function EvaluationView({
               const maxScore = room?.grading_config?.max_score || 10;
               const evalStyle = room?.grading_config?.evaluation_style || (room?.grading_mode === 'graded' ? 'graded' : 'manual');
               const memberNames = (run.members || []).map((m) => m.name).filter(Boolean);
+              const elapsedSec = getRunElapsedSeconds(run);
+              const breakdown = getStudentChallengeBreakdown(run);
+              const topFail = breakdown.find((b) => b.fails > 0);
+              const isDetailOpen = Boolean(expandedRunDetails[run.id]);
 
               return (
                 <div
                   key={run.id}
-                  className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:bg-[#EBE3DA]/25 dark:hover:bg-slate-800/40 transition"
+                  className="px-4 py-3 space-y-2 hover:bg-[#EBE3DA]/25 dark:hover:bg-slate-800/40 transition"
                 >
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-sm font-extrabold text-slate-900 dark:text-white">{run.team_name}</span>
@@ -516,14 +551,30 @@ export default function EvaluationView({
                       <span className="font-semibold text-slate-700 dark:text-slate-300">
                         {room?.title || session.title}
                       </span>
+                      <span className="font-mono text-[10px] text-[#78350F] dark:text-amber-400">PIN {session.pin_code}</span>
                       {memberNames.length > 1 && <span>👥 {memberNames.join(' · ')}</span>}
+                      {elapsedSec !== null && <span className="font-semibold text-sky-700 dark:text-sky-300">⏱️ {formatDuration(elapsedSec)}</span>}
                       <span>✓ {run.solved_hotspot_ids?.length || 0} hitos</span>
                       <span>💡 {run.hints_used_count || 0} pistas</span>
                       <span>✕ {run.wrong_attempts_count || 0} fallos</span>
+                      {topFail && (
+                        <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                          · Más fallos en: «{topFail.title}» ({topFail.fails})
+                        </span>
+                      )}
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
+                    {breakdown.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setExpandedRunDetails((prev) => ({ ...prev, [run.id]: !prev[run.id] }))}
+                        className="px-2 py-1 rounded-lg border border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                      >
+                        {isDetailOpen ? 'Ocultar detalle' : 'Ver detalle'}
+                      </button>
+                    )}
                     <div className="flex items-center gap-1">
                       <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Nota:</span>
                       <input
@@ -566,6 +617,36 @@ export default function EvaluationView({
                       <ExternalLink className="w-3.5 h-3.5" />
                     </Link>
                   </div>
+                </div>
+
+                {/* Detalle individual desplegable: tiempo y fallos por prueba */}
+                {isDetailOpen && breakdown.length > 0 && (
+                  <div className="p-3 rounded-xl bg-[#F5EFEA]/80 dark:bg-slate-900/70 border border-[#D9CEC3]/80 dark:border-slate-700/80 space-y-2 animate-fade-in">
+                    <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Desglose individual por prueba (ordenado por fallos)
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+                      {breakdown.map((b) => (
+                        <div
+                          key={b.hotspotId}
+                          className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center justify-between gap-2 ${
+                            b.fails > 0
+                              ? 'bg-rose-500/10 border-rose-400/30 text-rose-800 dark:text-rose-200'
+                              : 'bg-emerald-500/10 border-emerald-400/30 text-emerald-800 dark:text-emerald-200'
+                          }`}
+                        >
+                          <span className="font-bold truncate">
+                            {b.solved ? '✓ ' : '• '}
+                            {b.title}
+                          </span>
+                          <span className="shrink-0 font-extrabold">
+                            {b.fails} {b.fails === 1 ? 'fallo' : 'fallos'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 </div>
               );
             })}
@@ -657,6 +738,68 @@ export default function EvaluationView({
         </div>
       </div>
 
+      {/* Selector visual de sesiones lanzadas (entra a cualquier sesión para ver sus analíticas globales e individuales) */}
+      {!loading && filteredSessions.length > 0 && (
+        <div className="magrana-card rounded-2xl p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#78350F] dark:text-amber-400 flex items-center gap-1.5">
+              <Calendar className="w-4 h-4" />
+              <span>Sesiones lanzadas ({filteredSessions.length}) · Pulsa una sesión para ver sus analíticas</span>
+            </h2>
+            {selectedSessionId !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setSelectedSessionId('all')}
+                className="text-xs font-bold text-[#78350F] dark:text-amber-300 hover:underline cursor-pointer"
+              >
+                ← Ver todas las sesiones
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {filteredSessions.slice(0, 12).map((s) => {
+              const isSelected = selectedSessionId === s.id;
+              const sRunsCount = runs.filter((r) => r.session_id === s.id).length;
+              const clsName = s.magrana_class_id ? classById.get(s.magrana_class_id) : null;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedSessionId(isSelected ? 'all' : s.id);
+                    if (!isSelected) setShowAnalytics(true);
+                  }}
+                  className={`px-3 py-2 rounded-xl border text-left text-xs transition cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#78350F] text-white border-[#78350F] shadow-sm'
+                      : 'bg-white dark:bg-slate-800/80 border-[#D9CEC3] dark:border-slate-700 hover:border-[#78350F]/60 text-slate-800 dark:text-slate-200'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 font-extrabold">
+                    <span className="font-mono">{s.pin_code}</span>
+                    <span className="truncate max-w-[160px]">{roomById.get(s.room_id)?.title || s.title}</span>
+                    <span
+                      className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
+                        isSelected
+                          ? 'bg-white/20 text-white'
+                          : s.status === 'finished'
+                          ? 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                          : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      }`}
+                    >
+                      {s.status === 'finished' ? 'Finalizada' : s.status === 'paused' ? 'Pausa' : 'En vivo'}
+                    </span>
+                  </div>
+                  <div className={`text-[10px] mt-0.5 ${isSelected ? 'text-amber-100' : 'text-slate-500 dark:text-slate-400'}`}>
+                    {formatDayKey(s.started_at).label} · {clsName || 'Libre PIN'} · {sRunsCount} part.
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Resumen Global + Analíticas globales desplegables */}
       {!loading && (enriched.length > 0 || globalSummary.sessionHistory.length > 0) && (
         <div className="magrana-card rounded-2xl p-4 sm:p-5 space-y-4">
@@ -665,7 +808,9 @@ export default function EvaluationView({
               <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
                 <BarChart3 className="w-4 h-4 text-[#78350F] dark:text-amber-400" />
                 <span>
-                  Resumen global
+                  {selectedSessionId !== 'all' && sessionById.get(selectedSessionId)
+                    ? `Resumen de la sesión PIN ${sessionById.get(selectedSessionId)!.pin_code}`
+                    : 'Resumen global'}
                   {selectedRoomId !== 'all' && roomById.get(selectedRoomId)
                     ? ` · ${roomById.get(selectedRoomId)!.title}`
                     : ''}

@@ -33,6 +33,17 @@ interface AttemptLogRow {
   suspect_shortcut: boolean;
 }
 
+function formatStopwatch(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  const hh = Math.floor(s / 3600);
+  const mm = Math.floor((s % 3600) / 60);
+  const ss = s % 60;
+  if (hh > 0) {
+    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+  }
+  return `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+}
+
 export default function LiveControlRoom() {
   const { sessionId } = useParams<{ sessionId: string }>();
 
@@ -54,6 +65,7 @@ export default function LiveControlRoom() {
   const [overrideGateKey, setOverrideGateKey] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(Date.now());
+  const [expandedRunIds, setExpandedRunIds] = useState<Record<string, boolean>>({});
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -161,12 +173,24 @@ export default function LiveControlRoom() {
       )
       .subscribe();
 
-    const tick = setInterval(() => setNowMs(Date.now()), 5000);
+    const tick = setInterval(() => setNowMs(Date.now()), 1000);
     return () => {
       clearInterval(tick);
       supabase.removeChannel(ch);
     };
   }, [sessionId]);
+
+  const sessionElapsedSeconds = useMemo(() => {
+    if (!session?.started_at) return 0;
+    const startMs = new Date(session.started_at).getTime();
+    if (Number.isNaN(startMs)) return 0;
+    const endIso = (session as any).ended_at || (session as any).finished_at || null;
+    const endMs =
+      session.status === 'finished' && endIso
+        ? new Date(endIso).getTime()
+        : nowMs;
+    return Math.max(0, Math.floor((endMs - startMs) / 1000));
+  }, [session, nowMs]);
 
   const challengeIdSet = useMemo(
     () => new Set(hotspots.filter((h) => h.action_type === 'challenge' || h.action_type === 'exit').map((h) => h.id)),
@@ -325,6 +349,14 @@ export default function LiveControlRoom() {
           </div>
 
           <div className="flex items-center gap-4">
+            <div className="px-5 py-3 rounded-2xl bg-black/50 border-2 border-sky-400/50 text-center">
+              <div className="text-[10px] font-black uppercase tracking-widest text-sky-300">
+                {session.status === 'finished' ? 'DURACIÓN' : 'TIEMPO ABIERTA'}
+              </div>
+              <div className="font-mono text-3xl sm:text-4xl font-black text-white tracking-wider">
+                {formatStopwatch(sessionElapsedSeconds)}
+              </div>
+            </div>
             <div className="px-6 py-3 rounded-2xl bg-black/50 border-2 border-amber-400/60 text-center">
               <div className="text-[10px] font-black uppercase tracking-widest text-amber-300">PIN DE ACCESO</div>
               <div className="font-mono text-3xl sm:text-4xl font-black text-white tracking-widest">
@@ -422,6 +454,19 @@ export default function LiveControlRoom() {
                   <span>PIN: {session.pin_code}</span>
                   {copiedPin ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                 </button>
+                <span
+                  title={session.status === 'finished' ? 'Duración total de la sesión' : 'Tiempo que lleva abierta esta sesión'}
+                  className={`px-2.5 py-0.5 rounded-lg font-mono text-xs font-extrabold inline-flex items-center gap-1 border ${
+                    session.status === 'finished'
+                      ? 'bg-slate-200/80 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                      : session.status === 'paused'
+                      ? 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300'
+                      : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                  }`}
+                >
+                  <Clock className="w-3 h-3" />
+                  <span>{formatStopwatch(sessionElapsedSeconds)}</span>
+                </span>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 {runs.length} equipos conectados · {escapedCount} escapados · Extra: +{Math.round((session.extra_seconds || 0) / 60)} min
@@ -631,6 +676,16 @@ export default function LiveControlRoom() {
                         </div>
 
                         <div className="flex items-center gap-2 text-xs">
+                          <span className="text-sky-300 font-mono font-bold inline-flex items-center gap-1" title="Tiempo dedicado">
+                            <Clock className="w-3 h-3" />
+                            {formatStopwatch(
+                              r.elapsed_seconds > 0
+                                ? r.elapsed_seconds
+                                : r.finished_at
+                                ? Math.max(0, Math.floor((new Date(r.finished_at).getTime() - new Date(r.started_at).getTime()) / 1000))
+                                : Math.max(0, Math.floor((nowMs - new Date(r.started_at).getTime()) / 1000))
+                            )}
+                          </span>
                           <span className="text-slate-400">
                             💡 {r.hints_used_count} · ✕ {r.wrong_attempts_count}
                           </span>
@@ -678,6 +733,52 @@ export default function LiveControlRoom() {
                         </div>
                         <span className="font-mono font-bold text-white">{r.status === 'escaped' ? 100 : pct}%</span>
                       </div>
+                      {(() => {
+                        const runLogs = logs.filter((l) => l.run_id === r.id);
+                        if (runLogs.length === 0) return null;
+                        const byHs = new Map<string, { title: string; fails: number; solved: boolean }>();
+                        for (const lg of runLogs) {
+                          const hs = hotspotById.get(lg.hotspot_id);
+                          const cur = byHs.get(lg.hotspot_id) || {
+                            title: hs?.title || 'Prueba',
+                            fails: 0,
+                            solved: r.solved_hotspot_ids.includes(lg.hotspot_id),
+                          };
+                          if (!lg.is_correct) cur.fails += 1;
+                          if (lg.is_correct) cur.solved = true;
+                          byHs.set(lg.hotspot_id, cur);
+                        }
+                        const sortedHs = Array.from(byHs.values()).sort((a, b) => b.fails - a.fails);
+                        const isExp = Boolean(expandedRunIds[r.id]);
+                        return (
+                          <div className="pt-1">
+                            <button
+                              type="button"
+                              onClick={() => setExpandedRunIds((prev) => ({ ...prev, [r.id]: !prev[r.id] }))}
+                              className="text-[11px] font-bold text-amber-300/90 hover:text-amber-200 cursor-pointer"
+                            >
+                              {isExp ? '▾ Ocultar detalle de pruebas' : `▸ Ver detalle de pruebas (${sortedHs.length})`}
+                            </button>
+                            {isExp && (
+                              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                {sortedHs.map((item, idx) => (
+                                  <span
+                                    key={idx}
+                                    className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${
+                                      item.fails > 0
+                                        ? 'bg-rose-500/15 border-rose-400/35 text-rose-200'
+                                        : 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
+                                    }`}
+                                  >
+                                    {item.solved ? '✓ ' : '• '}
+                                    {item.title}: {item.fails} {item.fails === 1 ? 'fallo' : 'fallos'}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   );
                 })}
