@@ -588,9 +588,9 @@ export default function TeacherDashboard() {
       : `Carpeta · ${selectedFolder}`;
 
   return (
-    <div className="min-h-screen mosaic-geometric-bg text-slate-900 dark:text-slate-100 flex">
+    <div className="h-screen overflow-hidden mosaic-geometric-bg text-slate-900 dark:text-slate-100 flex">
       {/* Sidebar escritorio fija */}
-      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">{sidebarContent}</aside>
+      <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 h-full overflow-hidden">{sidebarContent}</aside>
 
       {/* Drawer móvil */}
       {mobileMenuOpen && (
@@ -604,8 +604,8 @@ export default function TeacherDashboard() {
         </div>
       )}
 
-      {/* Contenido principal */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      {/* Contenido principal con scroll independiente */}
+      <div className="flex-1 min-w-0 h-full overflow-y-auto flex flex-col">
         <header className="sticky top-0 z-30 border-b border-[#D9CEC3] dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
           <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
