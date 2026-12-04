@@ -40,6 +40,7 @@ export interface GradingConfig {
   max_score: number;
   escape_bonus: number;
   hint_penalty_points: number;
+  error_penalty_points?: number;
   hint_penalty_seconds: number;
   wrong_attempt_cooldown_after: number;
   cooldown_seconds: number;

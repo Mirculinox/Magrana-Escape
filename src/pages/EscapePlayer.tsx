@@ -562,6 +562,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
   const remainingSeconds = useMemo(() => {
     if (!room || !run || room.time_limit_minutes <= 0) return null;
     const totalSec = room.time_limit_minutes * 60 + (session?.extra_seconds || 0);
+    if (session?.status === 'waiting') return totalSec;
     const refMs = run.finished_at ? new Date(run.finished_at).getTime() : nowTick;
     const elapsed = Math.floor((refMs - new Date(run.started_at).getTime()) / 1000) + (run.penalty_seconds || 0);
     return Math.max(0, totalSec - elapsed);
@@ -671,12 +672,16 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
     const solvedEval = evalHotspots.filter((h) => nextSolved.includes(h.id)).length;
     const maxScore = room.grading_config.max_score || 10;
     const bonus = room.grading_config.escape_bonus || 1;
-    const pen = room.grading_config.hint_penalty_points || 0.25;
+    const errPen = room.grading_config.error_penalty_points ?? 0.25;
+    const penalizedErrors = Object.values(wrongAttemptsByHotspot).reduce(
+      (sum, cnt) => sum + Math.max(0, cnt - 1),
+      0
+    );
     const calcScore = Math.max(
       0,
       Math.min(
         maxScore,
-        Math.round(((solvedEval / Math.max(1, evalHotspots.length)) * (maxScore - bonus) + (escaped ? bonus : 0) - run.hints_used_count * pen) * 100) / 100
+        Math.round(((solvedEval / Math.max(1, evalHotspots.length)) * (maxScore - bonus) + (escaped ? bonus : 0) - penalizedErrors * errPen) * 100) / 100
       )
     );
 
@@ -701,13 +706,19 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
     }
   };
 
+  const isWaiting = session?.status === 'waiting';
   const isPaused = session?.status === 'paused';
   const isTimedOut =
+    !isWaiting &&
     Boolean(run && run.status !== 'escaped') &&
     ((remainingSeconds !== null && remainingSeconds <= 0) || run?.status === 'timeout');
 
   const handleHotspotClick = async (hs: EscapeHotspot) => {
     if (!run) return;
+    if (isWaiting) {
+      showToast('🕒 El Escape Room aún no ha comenzado. Espera a que tu docente lo inicie.');
+      return;
+    }
     if (isPaused) {
       showToast('⏸️ La sesión está en pausa por el docente.');
       return;
@@ -1087,7 +1098,24 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
         )}
 
         {/* Pantalla de Victoria o Tiempo Agotado */}
-        {isTimedOut ? (
+        {/* Pantalla de sala de espera (PIN preparado antes de iniciar) */}
+        {isWaiting ? (
+          <div className={`max-w-xl mx-auto my-8 rounded-3xl border p-8 text-center space-y-5 shadow-2xl ${skinMeta.panelBg} ${skinMeta.panelBorder}`}>
+            <div className="text-5xl animate-pulse">🕒</div>
+            <div className="space-y-1.5">
+              <span className="inline-block text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/40">
+                Sala de espera · PIN {session?.pin_code}
+              </span>
+              <h2 className="text-xl sm:text-2xl font-black text-white">{room.title}</h2>
+              <p className="text-xs sm:text-sm text-slate-300">
+                ¡Ya estás dentro como <strong>{run?.team_name}</strong>! El Escape Room comenzará automáticamente en cuanto tu docente pulse <strong>Iniciar</strong>.
+              </p>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-black/30 border border-white/10 text-xs text-slate-400">
+              No cierres esta pestaña: la primera habitación aparecerá sola al instante.
+            </div>
+          </div>
+        ) : isTimedOut ? (
           <div className={`rounded-3xl border p-8 text-center space-y-5 shadow-2xl ${skinMeta.panelBg} ${skinMeta.panelBorder}`}>
             <div className="w-16 h-16 rounded-2xl bg-rose-500/20 border border-rose-400/40 text-rose-300 flex items-center justify-center mx-auto">
               <Clock className="w-9 h-9" />
@@ -1366,7 +1394,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
       </main>
 
       {/* Modal Narrativa Inicial */}
-      {showIntro && room.intro_story && (
+      {showIntro && !isWaiting && room.intro_story && (
         <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
           <div className={`max-w-lg w-full max-h-[90vh] overflow-y-auto rounded-3xl border p-7 space-y-5 shadow-2xl animate-fade-in ${skinMeta.panelBg} ${skinMeta.panelBorder}`}>
             <div className="text-center space-y-2">

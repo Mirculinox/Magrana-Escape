@@ -2352,13 +2352,15 @@ export default function RoomEditor() {
                         ...(room.grading_config || {
                           max_score: 10,
                           escape_bonus: 1,
-                          hint_penalty_points: 0.25,
+                          hint_penalty_points: 0,
+                          error_penalty_points: 0.25,
                           hint_penalty_seconds: 0,
-                          wrong_attempt_cooldown_after: 3,
-                          cooldown_seconds: 20,
+                          wrong_attempt_cooldown_after: 1,
+                          cooldown_seconds: 30,
                           grade_minigames: false,
                         }),
                         evaluation_style: style,
+                        hint_penalty_points: 0,
                         grade_minigames: false,
                       },
                     });
@@ -2370,7 +2372,39 @@ export default function RoomEditor() {
                   <option value="formative">🎯 Formativo (sin nota al alumno, analítica al docente)</option>
                 </select>
                 <span className="text-[10px] font-normal text-slate-400 block">
-                  Los minijuegos arcade nunca cuentan para la nota. En los 3 modos el alumnado gana monedas Edukard si vinculas sala al lanzar.
+                  Los minijuegos arcade y las pistas nunca restan nota. En los 3 modos el alumnado gana monedas Edukard si vinculas sala al lanzar.
+                </span>
+              </label>
+              <label className="space-y-1 font-bold text-slate-300">
+                <span>Penalización desde el 2.º error en una prueba (pts)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={5}
+                  step={0.05}
+                  value={room.grading_config?.error_penalty_points ?? 0.25}
+                  onChange={(e) =>
+                    setRoom({
+                      ...room,
+                      grading_config: {
+                        ...(room.grading_config || {
+                          max_score: 10,
+                          escape_bonus: 1,
+                          hint_penalty_points: 0,
+                          hint_penalty_seconds: 0,
+                          wrong_attempt_cooldown_after: 1,
+                          cooldown_seconds: 30,
+                          grade_minigames: false,
+                        }),
+                        hint_penalty_points: 0,
+                        error_penalty_points: Math.max(0, Number(e.target.value) || 0),
+                      },
+                    })
+                  }
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white font-bold"
+                />
+                <span className="text-[10px] font-normal text-slate-400 block">
+                  El 1.º error en cada prueba no penaliza; a partir del 2.º fallo en la misma prueba resta estos puntos.
                 </span>
               </label>
               <label className="space-y-1 font-bold text-slate-300">
@@ -2387,10 +2421,11 @@ export default function RoomEditor() {
                         ...(room.grading_config || {
                           max_score: 10,
                           escape_bonus: 1,
-                          hint_penalty_points: 0.25,
+                          hint_penalty_points: 0,
+                          error_penalty_points: 0.25,
                           hint_penalty_seconds: 0,
-                          wrong_attempt_cooldown_after: 3,
-                          cooldown_seconds: 20,
+                          wrong_attempt_cooldown_after: 1,
+                          cooldown_seconds: 30,
                           grade_minigames: false,
                         }),
                         edukard_coins_reward: Math.max(0, Number(e.target.value) || 0),

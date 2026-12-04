@@ -218,8 +218,7 @@ export default function TeacherDashboard() {
     }
   };
 
-  const handleLaunchSession = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const createSessionWithStatus = async (initialStatus: 'active' | 'waiting') => {
     if (!user?.id || !launchingRoom || launching) return;
     setLaunching(true);
     try {
@@ -233,12 +232,12 @@ export default function TeacherDashboard() {
           title: launchingRoom.title,
           magrana_class_id: launchClassId || null,
           edukard_room_id: launchEdukardId || null,
-          status: 'active',
+          status: initialStatus,
         })
         .select()
         .single();
       if (error || !data) {
-        alert(error?.message || 'Error al lanzar sesión');
+        alert(error?.message || 'Error al crear sesión');
         return;
       }
       setLaunchingRoom(null);
@@ -246,6 +245,11 @@ export default function TeacherDashboard() {
     } finally {
       setLaunching(false);
     }
+  };
+
+  const handleLaunchSession = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await createSessionWithStatus('active');
   };
 
   const handleCloneCommunity = async (rm: EscapeRoom) => {
@@ -663,10 +667,18 @@ export default function TeacherDashboard() {
                       className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
                         s.status === 'finished'
                           ? 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                          : s.status === 'waiting'
+                          ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
                           : 'bg-[#15803D]/15 text-[#15803D] dark:text-emerald-300'
                       }`}
                     >
-                      {s.status === 'finished' ? 'Finalizada' : s.status === 'paused' ? 'Pausa' : 'En vivo'}
+                      {s.status === 'finished'
+                        ? 'Finalizada'
+                        : s.status === 'waiting'
+                        ? 'En espera'
+                        : s.status === 'paused'
+                        ? 'Pausa'
+                        : 'En vivo'}
                     </span>
                   </Link>
                 ))}
@@ -909,13 +921,26 @@ export default function TeacherDashboard() {
               </label>
             </div>
 
-            <button
-              type="submit"
-              disabled={launching}
-              className="w-full py-3 rounded-2xl bg-[#15803D] hover:bg-[#166534] disabled:opacity-40 text-white font-bold text-sm cursor-pointer shadow-sm"
-            >
-              {launching ? 'Creando sesión...' : 'Generar PIN y abrir Sala de Mando →'}
-            </button>
+            <div className="space-y-2 pt-1">
+              <button
+                type="submit"
+                disabled={launching}
+                className="w-full py-3 rounded-2xl bg-[#15803D] hover:bg-[#166534] disabled:opacity-40 text-white font-bold text-sm cursor-pointer shadow-sm"
+              >
+                {launching ? 'Creando sesión...' : '🚀 Lanzar ahora (en vivo) →'}
+              </button>
+              <button
+                type="button"
+                disabled={launching}
+                onClick={() => void createSessionWithStatus('waiting')}
+                className="w-full py-2.5 rounded-2xl border border-[#78350F]/35 dark:border-amber-400/40 bg-[#78350F]/10 hover:bg-[#78350F]/20 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 disabled:opacity-40 text-[#78350F] dark:text-amber-300 font-bold text-xs cursor-pointer"
+              >
+                🕒 Preparar PIN (en espera, sin iniciar todavía)
+              </button>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">
+                Con «Preparar PIN» obtienes ya el código y enlace para compartirlos; el reloj no arrancará hasta que pulses <strong>Iniciar</strong> en la Sala de Mando.
+              </p>
+            </div>
           </form>
         </div>
       )}

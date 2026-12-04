@@ -49,7 +49,8 @@ CREATE TABLE IF NOT EXISTS public.escape_rooms (
   grading_config JSONB NOT NULL DEFAULT '{
     "max_score": 10,
     "escape_bonus": 1.0,
-    "hint_penalty_points": 0.25,
+    "hint_penalty_points": 0,
+    "error_penalty_points": 0.25,
     "hint_penalty_seconds": 0,
     "wrong_attempt_cooldown_after": 3,
     "cooldown_seconds": 20,
@@ -580,7 +581,8 @@ DECLARE
   v_solved_eval INTEGER;
   v_max_score NUMERIC;
   v_bonus NUMERIC;
-  v_hint_pen NUMERIC;
+  v_error_pen NUMERIC;
+  v_penalized_errors INTEGER := 0;
   v_calc_score NUMERIC;
   v_escaped BOOLEAN := FALSE;
   v_min_ms INTEGER;
@@ -805,12 +807,21 @@ BEGIN
 
     v_max_score := COALESCE((v_room.grading_config ->> 'max_score')::NUMERIC, 10);
     v_bonus := COALESCE((v_room.grading_config ->> 'escape_bonus')::NUMERIC, 1.0);
-    v_hint_pen := COALESCE((v_room.grading_config ->> 'hint_penalty_points')::NUMERIC, 0.25);
+    v_error_pen := COALESCE((v_room.grading_config ->> 'error_penalty_points')::NUMERIC, 0.25);
+
+    -- Penalizar únicamente a partir del 2.º error en cada prueba (el 1.º error no resta; las pistas no restan)
+    SELECT COALESCE(SUM(GREATEST(0, fail_cnt - 1)), 0) INTO v_penalized_errors
+    FROM (
+      SELECT l.hotspot_id, COUNT(*) AS fail_cnt
+      FROM public.escape_attempt_logs l
+      WHERE l.run_id = v_run.id AND l.is_correct = FALSE
+      GROUP BY l.hotspot_id
+    ) sub;
 
     IF v_total_eval > 0 THEN
       v_calc_score := (v_solved_eval::NUMERIC / v_total_eval::NUMERIC) * GREATEST(0, v_max_score - v_bonus)
         + CASE WHEN v_escaped THEN v_bonus ELSE 0 END
-        - (v_run.hints_used_count * v_hint_pen);
+        - (v_penalized_errors * v_error_pen);
       v_calc_score := LEAST(v_max_score, GREATEST(0, ROUND(v_calc_score, 2)));
     ELSE
       v_calc_score := CASE WHEN v_escaped THEN v_max_score ELSE 0 END;

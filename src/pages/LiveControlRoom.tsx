@@ -181,7 +181,7 @@ export default function LiveControlRoom() {
   }, [sessionId]);
 
   const sessionElapsedSeconds = useMemo(() => {
-    if (!session?.started_at) return 0;
+    if (!session?.started_at || session.status === 'waiting') return 0;
     const startMs = new Date(session.started_at).getTime();
     if (Number.isNaN(startMs)) return 0;
     const endIso = (session as any).ended_at || (session as any).finished_at || null;
@@ -351,7 +351,11 @@ export default function LiveControlRoom() {
           <div className="flex items-center gap-4">
             <div className="px-5 py-3 rounded-2xl bg-black/50 border-2 border-sky-400/50 text-center">
               <div className="text-[10px] font-black uppercase tracking-widest text-sky-300">
-                {session.status === 'finished' ? 'DURACIÓN' : 'TIEMPO ABIERTA'}
+                {session.status === 'waiting'
+                  ? 'EN ESPERA'
+                  : session.status === 'finished'
+                  ? 'DURACIÓN'
+                  : 'TIEMPO ABIERTA'}
               </div>
               <div className="font-mono text-3xl sm:text-4xl font-black text-white tracking-wider">
                 {formatStopwatch(sessionElapsedSeconds)}
@@ -455,9 +459,17 @@ export default function LiveControlRoom() {
                   {copiedPin ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                 </button>
                 <span
-                  title={session.status === 'finished' ? 'Duración total de la sesión' : 'Tiempo que lleva abierta esta sesión'}
+                  title={
+                    session.status === 'waiting'
+                      ? 'Sesión en espera: pulsa Iniciar para arrancar el cronómetro'
+                      : session.status === 'finished'
+                      ? 'Duración total de la sesión'
+                      : 'Tiempo que lleva abierta esta sesión'
+                  }
                   className={`px-2.5 py-0.5 rounded-lg font-mono text-xs font-extrabold inline-flex items-center gap-1 border ${
-                    session.status === 'finished'
+                    session.status === 'waiting'
+                      ? 'bg-indigo-500/15 border-indigo-400/40 text-indigo-700 dark:text-indigo-300'
+                      : session.status === 'finished'
                       ? 'bg-slate-200/80 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                       : session.status === 'paused'
                       ? 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300'
@@ -465,7 +477,7 @@ export default function LiveControlRoom() {
                   }`}
                 >
                   <Clock className="w-3 h-3" />
-                  <span>{formatStopwatch(sessionElapsedSeconds)}</span>
+                  <span>{session.status === 'waiting' ? 'En espera · 00:00' : formatStopwatch(sessionElapsedSeconds)}</span>
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -488,23 +500,39 @@ export default function LiveControlRoom() {
               <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
               <span>Actualizar</span>
             </button>
-            <button
-              type="button"
-              onClick={() =>
-                updateSession(
-                  { status: session.status === 'paused' ? 'active' : 'paused' },
-                  session.status === 'paused' ? 'Sesión reanudada' : 'Sesión en pausa'
-                )
-              }
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${
-                session.status === 'paused'
-                  ? 'bg-[#15803D] text-white'
-                  : 'bg-[#B45309]/15 border border-[#B45309]/40 text-[#B45309] dark:text-amber-300'
-              }`}
-            >
-              {session.status === 'paused' ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-              <span>{session.status === 'paused' ? 'Reanudar' : 'Pausar'}</span>
-            </button>
+            {session.status === 'waiting' ? (
+              <button
+                type="button"
+                onClick={() =>
+                  updateSession(
+                    { status: 'active', started_at: new Date().toISOString() },
+                    '🚀 ¡Escape Room iniciado para toda la clase!'
+                  )
+                }
+                className="px-4 py-1.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+              >
+                <Play className="w-3.5 h-3.5" />
+                <span>Iniciar Escape Room</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() =>
+                  updateSession(
+                    { status: session.status === 'paused' ? 'active' : 'paused' },
+                    session.status === 'paused' ? 'Sesión reanudada' : 'Sesión en pausa'
+                  )
+                }
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${
+                  session.status === 'paused'
+                    ? 'bg-[#15803D] text-white'
+                    : 'bg-[#B45309]/15 border border-[#B45309]/40 text-[#B45309] dark:text-amber-300'
+                }`}
+              >
+                {session.status === 'paused' ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+                <span>{session.status === 'paused' ? 'Reanudar' : 'Pausar'}</span>
+              </button>
+            )}
 
             <button
               type="button"
