@@ -62,8 +62,9 @@ export default function TeacherDashboard() {
   const [showAiModal, setShowAiModal] = useState(false);
   const [creatingBlank, setCreatingBlank] = useState(false);
 
-  // Modal lanzar sesión en vivo
+  // Modal crear sala / sesión en vivo
   const [launchingRoom, setLaunchingRoom] = useState<EscapeRoom | null>(null);
+  const [launchTitle, setLaunchTitle] = useState('');
   const [launchClassId, setLaunchClassId] = useState('');
   const [launchEdukardId, setLaunchEdukardId] = useState('');
   const [launching, setLaunching] = useState(false);
@@ -223,24 +224,67 @@ export default function TeacherDashboard() {
     setLaunching(true);
     try {
       const pin = generatePin();
+      const selectedCls = controlClasses.find((c) => c.id === launchClassId);
+      const sessionTitle =
+        launchTitle.trim() ||
+        (selectedCls ? `${launchingRoom.title} · ${selectedCls.name}` : launchingRoom.title);
+
+      // Si se vincula a una clase de Magrana Control, guardar snapshot del alumnado (id, nombre, user_auth_id, email)
+      // en collab_state.class_roster para identificación automática y selector de pareja por ID
+      let classRoster: Array<{ id: string; name: string; user_auth_id?: string | null; email?: string | null }> = [];
+      if (launchClassId) {
+        try {
+          const { data: stuRows } = await supabase
+            .from('app_data')
+            .select('id, payload')
+            .eq('user_id', user.id)
+            .eq('collection_name', 'students')
+            .eq('payload->>class_id', launchClassId);
+          classRoster = (stuRows || [])
+            .map((s: any) => {
+              const fn = String(s.payload?.first_name || '').trim();
+              const ln = String(s.payload?.last_name || '').trim();
+              const fullName = `${fn} ${ln}`.trim() || String(s.payload?.name || '').trim();
+              return {
+                id: String(s.id),
+                name: fullName,
+                user_auth_id: s.payload?.user_auth_id ? String(s.payload.user_auth_id) : null,
+                email: s.payload?.email ? String(s.payload.email).trim().toLowerCase() : null,
+              };
+            })
+            .filter((s) => Boolean(s.name))
+            .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+        } catch {
+          // non-fatal
+        }
+      }
+
       const { data, error } = await supabase
         .from('escape_sessions')
         .insert({
           room_id: launchingRoom.id,
           teacher_id: user.id,
           pin_code: pin,
-          title: launchingRoom.title,
+          title: sessionTitle,
           magrana_class_id: launchClassId || null,
           edukard_room_id: launchEdukardId || null,
           status: initialStatus,
+          collab_state: {
+            unlocked_gates: [],
+            fragments: {},
+            forced_roles: [],
+            class_roster: classRoster,
+            class_name: selectedCls?.name || null,
+          },
         })
         .select()
         .single();
       if (error || !data) {
-        alert(error?.message || 'Error al crear sesión');
+        alert(error?.message || 'Error al crear sala');
         return;
       }
       setLaunchingRoom(null);
+      setLaunchTitle('');
       navigate(`/session/${data.id}`);
     } finally {
       setLaunching(false);
@@ -777,13 +821,14 @@ export default function TeacherDashboard() {
                             type="button"
                             onClick={() => {
                               setLaunchingRoom(rm);
+                              setLaunchTitle('');
                               setLaunchClassId('');
                               setLaunchEdukardId(edukardRooms[0]?.id || '');
                             }}
                             className="px-3 py-1.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer shadow-sm"
                           >
                             <Rocket className="w-3.5 h-3.5" />
-                            <span>Lanzar</span>
+                            <span>Crear sala</span>
                           </button>
                           <Link
                             to={`/editor/${rm.id}`}
@@ -876,7 +921,7 @@ export default function TeacherDashboard() {
             <div className="flex items-center justify-between">
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
                 <Rocket className="w-4 h-4 text-[#15803D] dark:text-emerald-400" />
-                <span>Lanzar «{launchingRoom.title}»</span>
+                <span>Crear sala · «{launchingRoom.title}»</span>
               </h3>
               <button
                 type="button"
@@ -889,7 +934,18 @@ export default function TeacherDashboard() {
 
             <div className="space-y-3 text-xs">
               <label className="block space-y-1 font-bold text-slate-700 dark:text-slate-300">
-                <span>Vincular clase de Magrana Control (opcional)</span>
+                <span>Nombre de la sala (opcional)</span>
+                <input
+                  type="text"
+                  value={launchTitle}
+                  onChange={(e) => setLaunchTitle(e.target.value)}
+                  placeholder={`Ej. ${launchingRoom.title} · 1º A`}
+                  className="magrana-input w-full px-3 py-2 rounded-xl"
+                />
+              </label>
+
+              <label className="block space-y-1 font-bold text-slate-700 dark:text-slate-300">
+                <span>Vincular clase de Magrana Control (recomendado)</span>
                 <select
                   value={launchClassId}
                   onChange={(e) => setLaunchClassId(e.target.value)}

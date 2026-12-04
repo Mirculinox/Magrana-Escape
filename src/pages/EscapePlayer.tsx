@@ -152,12 +152,34 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
   );
 
   // Join form (for real PIN sessions)
+  const [authUser, setAuthUser] = useState<{ id: string; email?: string | null; name?: string | null } | null>(null);
+  const [playMode, setPlayMode] = useState<'solo' | 'pair'>('solo');
   const [teamName, setTeamName] = useState(
     () => searchParams.get('guest_name')?.trim() || localStorage.getItem('magrana_escape_team') || ''
   );
   const [partnerName, setPartnerName] = useState('');
+  const [partnerStudentId, setPartnerStudentId] = useState('');
   const [joined, setJoined] = useState(isLocalPlay);
   const [joining, setJoining] = useState(false);
+
+  // Detectar si el alumno tiene cuenta Magrana activa (Supabase Auth)
+  useEffect(() => {
+    if (isLocalPlay) return;
+    let active = true;
+    supabase.auth.getUser().then(({ data }) => {
+      if (!active || !data?.user) return;
+      const u = data.user;
+      const metaName = u.user_metadata?.full_name || u.user_metadata?.name || null;
+      setAuthUser({
+        id: u.id,
+        email: u.email ? u.email.trim().toLowerCase() : null,
+        name: metaName ? String(metaName).trim() : null,
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [isLocalPlay]);
 
   // Core state
   const [room, setRoom] = useState<EscapeRoom | null>(isDemo ? DEMO_ESCAPE_BUNDLE.room : null);
@@ -485,29 +507,125 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
     return () => clearInterval(id);
   }, [session?.status]);
 
+  // Roster de la clase vinculada (guardado en collab_state.class_roster al crear la sala)
+  const classRoster = useMemo<
+    Array<{ id: string; name: string; user_auth_id?: string | null; email?: string | null }>
+  >(() => {
+    const raw = (session?.collab_state as any)?.class_roster;
+    return Array.isArray(raw) ? raw : [];
+  }, [session]);
+
+  const urlMagranaStudentId = searchParams.get('magrana_student_id')?.trim() || null;
+  const urlStudentEmail = searchParams.get('student_email')?.trim().toLowerCase() || null;
+  const urlGuestName = searchParams.get('guest_name')?.trim() || null;
+
+  // Identidad automática del alumno si tiene cuenta Magrana o entra desde el Portal de Alumno
+  const resolvedSelf = useMemo(() => {
+    const effectiveEmail = authUser?.email || urlStudentEmail || null;
+    const effectiveAuthId = authUser?.id || searchParams.get('magrana_uid')?.trim() || null;
+    const candidateName = authUser?.name || urlGuestName || null;
+
+    if (classRoster.length > 0) {
+      const byStudentId = urlMagranaStudentId ? classRoster.find((s) => s.id === urlMagranaStudentId) : undefined;
+      if (byStudentId) {
+        return { hasAccount: true, studentId: byStudentId.id, name: byStudentId.name };
+      }
+      const byAuth = effectiveAuthId ? classRoster.find((s) => s.user_auth_id === effectiveAuthId) : undefined;
+      if (byAuth) {
+        return { hasAccount: true, studentId: byAuth.id, name: byAuth.name };
+      }
+      const byEmail = effectiveEmail
+        ? classRoster.find((s) => s.email && s.email.toLowerCase() === effectiveEmail)
+        : undefined;
+      if (byEmail) {
+        return { hasAccount: true, studentId: byEmail.id, name: byEmail.name };
+      }
+      if (candidateName && (authUser || urlMagranaStudentId)) {
+        const normCand = normalizeSpanish(candidateName);
+        const byName = classRoster.find((s) => normalizeSpanish(s.name) === normCand);
+        if (byName) {
+          return { hasAccount: true, studentId: byName.id, name: byName.name };
+        }
+      }
+    }
+
+    if (authUser || urlMagranaStudentId) {
+      const displayName = candidateName || (effectiveEmail ? effectiveEmail.split('@')[0] : '');
+      if (displayName) {
+        return { hasAccount: true, studentId: urlMagranaStudentId, name: displayName };
+      }
+    }
+    return { hasAccount: false, studentId: null as string | null, name: '' };
+  }, [authUser, classRoster, urlMagranaStudentId, urlStudentEmail, urlGuestName, searchParams]);
+
+  // Rellenar automáticamente teamName si se identificó al alumno con cuenta
+  useEffect(() => {
+    if (resolvedSelf.hasAccount && resolvedSelf.name) {
+      setTeamName(resolvedSelf.name);
+    }
+  }, [resolvedSelf.hasAccount, resolvedSelf.name]);
+
+  const availablePartners = useMemo(() => {
+    return classRoster.filter((s) => s.id !== resolvedSelf.studentId);
+  }, [classRoster, resolvedSelf.studentId]);
+
   const handleJoinRealSession = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!cleanPin || !teamName.trim() || joining) return;
+    const effectiveSelfName = (resolvedSelf.hasAccount && resolvedSelf.name ? resolvedSelf.name : teamName).trim();
+    if (!cleanPin || !effectiveSelfName || joining) return;
+
+    const isPair = room?.allow_pairs && playMode === 'pair';
+    const selectedPartnerObj =
+      isPair && partnerStudentId ? availablePartners.find((p) => p.id === partnerStudentId) : undefined;
+    const effectivePartnerName = isPair
+      ? (selectedPartnerObj ? selectedPartnerObj.name : partnerName.trim())
+      : '';
+    if (isPair && !effectivePartnerName) {
+      alert('Selecciona o escribe el nombre de tu pareja para continuar.');
+      return;
+    }
+
     setJoining(true);
     try {
-      localStorage.setItem('magrana_escape_team', teamName.trim());
+      localStorage.setItem('magrana_escape_team', effectiveSelfName);
       let deviceId = localStorage.getItem('magrana_escape_device_id');
       if (!deviceId) {
         deviceId = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random())).replace(/-/g, '').slice(0, 8);
         localStorage.setItem('magrana_escape_device_id', deviceId);
       }
-      const normKey = normalizeSpanish(teamName);
+      const normKey = normalizeSpanish(effectiveSelfName);
+      const selfMember = {
+        student_key: resolvedSelf.studentId
+          ? `student:${resolvedSelf.studentId}`
+          : authUser?.id
+          ? `auth:${authUser.id}`
+          : `guest:${normKey}:${deviceId}`,
+        name: effectiveSelfName,
+        magrana_student_id: resolvedSelf.studentId || null,
+      };
       const members = [
-        { student_key: `guest:${normKey}:${deviceId}`, name: teamName.trim() },
-        ...(partnerName.trim()
-          ? [{ student_key: `guest:${normalizeSpanish(partnerName)}:${deviceId}`, name: partnerName.trim() }]
+        selfMember,
+        ...(effectivePartnerName
+          ? [
+              {
+                student_key: selectedPartnerObj
+                  ? `student:${selectedPartnerObj.id}`
+                  : `guest:${normalizeSpanish(effectivePartnerName)}:${deviceId}`,
+                name: effectivePartnerName,
+                magrana_student_id: selectedPartnerObj?.id || null,
+              },
+            ]
           : []),
       ];
-      const displayTeam = partnerName.trim()
-        ? `${teamName.trim()} y ${partnerName.trim()}`
-        : teamName.trim();
+      const displayTeam = effectivePartnerName
+        ? `${effectiveSelfName} y ${effectivePartnerName}`
+        : effectiveSelfName;
 
-      const runKey = `team:${normKey}:${deviceId}`;
+      const runKey = resolvedSelf.studentId
+        ? `student:${resolvedSelf.studentId}`
+        : authUser?.id
+        ? `auth:${authUser.id}`
+        : `team:${normKey}:${deviceId}`;
       const { data, error } = await supabase.rpc('escape_join_session', {
         p_pin_code: cleanPin,
         p_run_key: runKey,
@@ -940,34 +1058,106 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
             <p className="text-xs opacity-75">{room.description}</p>
           </div>
 
-          <div className="space-y-3">
-            <div>
-              <label className="text-[11px] font-bold opacity-80 block mb-1">
-                Tu nombre y apellidos
-              </label>
-              <input
-                type="text"
-                required
-                value={teamName}
-                onChange={(e) => setTeamName(e.target.value)}
-                placeholder="Ej. Laura García"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-black/45 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400"
-              />
-            </div>
-
+          <div className="space-y-3.5">
+            {/* Selector Solo vs En pareja */}
             {room.allow_pairs && (
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-bold opacity-80 block">¿Cómo vas a hacer este Escape Room?</span>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPlayMode('solo');
+                      setPartnerStudentId('');
+                      setPartnerName('');
+                    }}
+                    className={`py-2.5 px-3 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                      playMode === 'solo'
+                        ? 'bg-amber-500 text-slate-950 border-amber-400 shadow'
+                        : 'bg-black/35 text-slate-200 border-white/15 hover:bg-white/10'
+                    }`}
+                  >
+                    <span>👤</span>
+                    <span>Solo / Individual</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPlayMode('pair')}
+                    className={`py-2.5 px-3 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                      playMode === 'pair'
+                        ? 'bg-amber-500 text-slate-950 border-amber-400 shadow'
+                        : 'bg-black/35 text-slate-200 border-white/15 hover:bg-white/10'
+                    }`}
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    <span>En pareja</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Identidad del alumno principal */}
+            {resolvedSelf.hasAccount && resolvedSelf.name ? (
+              <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/35 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-emerald-300">
+                    ✓ Cuenta de alumno detectada
+                  </div>
+                  <div className="text-sm font-black text-white truncate">{resolvedSelf.name}</div>
+                </div>
+                {resolvedSelf.studentId && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 shrink-0">
+                    ID vinculado
+                  </span>
+                )}
+              </div>
+            ) : (
               <div>
-                <label className="text-[11px] font-bold opacity-80 flex items-center gap-1.5 mb-1">
-                  <Users className="w-3.5 h-3.5" />
-                  <span>Compañero/a de pareja en este PC (opcional)</span>
+                <label className="text-[11px] font-bold opacity-80 block mb-1">
+                  Tu nombre y apellidos
                 </label>
                 <input
                   type="text"
-                  value={partnerName}
-                  onChange={(e) => setPartnerName(e.target.value)}
-                  placeholder="Déjalo vacío si juegas individual"
+                  required
+                  value={teamName}
+                  onChange={(e) => setTeamName(e.target.value)}
+                  placeholder="Ej. Laura García"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-black/45 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400"
                 />
+              </div>
+            )}
+
+            {/* Selector o campo de pareja cuando playMode === 'pair' */}
+            {room.allow_pairs && playMode === 'pair' && (
+              <div>
+                <label className="text-[11px] font-bold opacity-80 flex items-center gap-1.5 mb-1">
+                  <Users className="w-3.5 h-3.5" />
+                  <span>Compañero/a de pareja</span>
+                </label>
+                {resolvedSelf.hasAccount && availablePartners.length > 0 ? (
+                  <select
+                    required
+                    value={partnerStudentId}
+                    onChange={(e) => setPartnerStudentId(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-white/20 text-sm text-white focus:outline-none focus:border-amber-400"
+                  >
+                    <option value="">— Selecciona a tu compañero/a de clase —</option>
+                    {availablePartners.map((st) => (
+                      <option key={st.id} value={st.id}>
+                        {st.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    required
+                    value={partnerName}
+                    onChange={(e) => setPartnerName(e.target.value)}
+                    placeholder="Nombre y apellidos de tu pareja"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/45 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400"
+                  />
+                )}
               </div>
             )}
           </div>
