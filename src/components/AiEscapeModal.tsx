@@ -251,7 +251,7 @@ FORMATOS EXACTOS SEGÚN challenge_type (ÚSALOS TAL CUAL):
             max_score: 10,
             escape_bonus: 1,
             hint_penalty_points: 0,
-            error_penalty_points: 0.25,
+            error_penalty_points: 0.2,
             hint_penalty_seconds: 0,
             wrong_attempt_cooldown_after: 3,
             cooldown_seconds: 20,

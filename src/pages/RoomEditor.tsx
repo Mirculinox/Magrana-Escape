@@ -2353,7 +2353,7 @@ export default function RoomEditor() {
                           max_score: 10,
                           escape_bonus: 1,
                           hint_penalty_points: 0,
-                          error_penalty_points: 0.25,
+                          error_penalty_points: 0.2,
                           hint_penalty_seconds: 0,
                           wrong_attempt_cooldown_after: 1,
                           cooldown_seconds: 30,
@@ -2382,7 +2382,7 @@ export default function RoomEditor() {
                   min={0}
                   max={5}
                   step={0.05}
-                  value={room.grading_config?.error_penalty_points ?? 0.25}
+                  value={room.grading_config?.error_penalty_points ?? 0.2}
                   onChange={(e) =>
                     setRoom({
                       ...room,
@@ -2422,7 +2422,7 @@ export default function RoomEditor() {
                           max_score: 10,
                           escape_bonus: 1,
                           hint_penalty_points: 0,
-                          error_penalty_points: 0.25,
+                          error_penalty_points: 0.2,
                           hint_penalty_seconds: 0,
                           wrong_attempt_cooldown_after: 1,
                           cooldown_seconds: 30,

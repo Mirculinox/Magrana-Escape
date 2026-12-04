@@ -672,7 +672,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
     const solvedEval = evalHotspots.filter((h) => nextSolved.includes(h.id)).length;
     const maxScore = room.grading_config.max_score || 10;
     const bonus = room.grading_config.escape_bonus || 1;
-    const errPen = room.grading_config.error_penalty_points ?? 0.25;
+    const errPen = room.grading_config.error_penalty_points ?? 0.2;
     const penalizedErrors = Object.values(wrongAttemptsByHotspot).reduce(
       (sum, cnt) => sum + Math.max(0, cnt - 1),
       0

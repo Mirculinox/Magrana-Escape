@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS public.escape_rooms (
     "max_score": 10,
     "escape_bonus": 1.0,
     "hint_penalty_points": 0,
-    "error_penalty_points": 0.25,
+    "error_penalty_points": 0.2,
     "hint_penalty_seconds": 0,
     "wrong_attempt_cooldown_after": 3,
     "cooldown_seconds": 20,
@@ -807,7 +807,7 @@ BEGIN
 
     v_max_score := COALESCE((v_room.grading_config ->> 'max_score')::NUMERIC, 10);
     v_bonus := COALESCE((v_room.grading_config ->> 'escape_bonus')::NUMERIC, 1.0);
-    v_error_pen := COALESCE((v_room.grading_config ->> 'error_penalty_points')::NUMERIC, 0.25);
+    v_error_pen := COALESCE((v_room.grading_config ->> 'error_penalty_points')::NUMERIC, 0.2);
 
     -- Penalizar únicamente a partir del 2.º error en cada prueba (el 1.º error no resta; las pistas no restan)
     SELECT COALESCE(SUM(GREATEST(0, fail_cnt - 1)), 0) INTO v_penalized_errors
