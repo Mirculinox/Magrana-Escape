@@ -54,6 +54,8 @@ function normalizeSpanish(s: string): string {
     .replace(/\s+/g, ' ');
 }
 
+const MAGRANA_STUDENT_DASHBOARD_URL = 'https://magranaedu.com/dashboard';
+
 function getEscalatedCooldownSeconds(errorCount: number): number {
   return Math.max(1, errorCount) * 30;
 }
@@ -908,13 +910,14 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
           <div className="text-4xl">🔐</div>
           <h1 className="text-lg font-black text-white">Sesión no encontrada</h1>
           <p className="text-xs text-slate-400">{errorMsg}</p>
-          <Link
-            to="/"
+          <a
+            href={MAGRANA_STUDENT_DASHBOARD_URL}
+            target="_top"
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-black"
           >
             <ArrowLeft className="w-4 h-4" />
-            Volver al inicio
-          </Link>
+            Volver a mi panel de alumno
+          </a>
         </div>
       </div>
     );
@@ -987,13 +990,32 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
       <header className={`sticky top-0 z-30 border-b backdrop-blur-md ${skinMeta.headerBg}`}>
         <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <Link
-              to={isTeacherPreview && previewRoomId ? `/editor/${previewRoomId}` : '/'}
-              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white shrink-0"
-              title={isTeacherPreview ? 'Volver al editor' : 'Salir al inicio'}
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </Link>
+            {isTeacherPreview && previewRoomId ? (
+              <Link
+                to={`/editor/${previewRoomId}`}
+                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white shrink-0"
+                title="Volver al editor"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </Link>
+            ) : isDemo ? (
+              <Link
+                to="/"
+                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white shrink-0"
+                title="Salir de la demo"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </Link>
+            ) : (
+              <a
+                href={MAGRANA_STUDENT_DASHBOARD_URL}
+                target="_top"
+                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white shrink-0"
+                title="Volver a mi panel de alumno"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </a>
+            )}
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-sm sm:text-base font-black text-white truncate">{room.title}</h1>
@@ -1201,7 +1223,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                 </div>
               )}
             </div>
-            {isDemo && (
+            {isDemo ? (
               <button
                 type="button"
                 onClick={resetDemo}
@@ -1210,6 +1232,23 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                 <RotateCcw className="w-4 h-4" />
                 Volver a jugar la Demo
               </button>
+            ) : isTeacherPreview && previewRoomId ? (
+              <Link
+                to={`/editor/${previewRoomId}`}
+                className={`px-5 py-2.5 rounded-xl font-black text-xs inline-flex items-center gap-2 ${skinMeta.buttonPrimary}`}
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Volver al editor
+              </Link>
+            ) : (
+              <a
+                href={MAGRANA_STUDENT_DASHBOARD_URL}
+                target="_top"
+                className={`px-5 py-2.5 rounded-xl font-black text-xs inline-flex items-center gap-2 ${skinMeta.buttonPrimary}`}
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Volver a mi panel de alumno
+              </a>
             )}
             </div>
           </div>
