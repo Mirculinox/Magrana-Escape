@@ -10,6 +10,7 @@ import {
   Gamepad2,
   Globe,
   KeyRound,
+  Lock,
   LogOut,
   Menu,
   Moon,
@@ -46,7 +47,14 @@ export default function TeacherDashboard() {
   const { user, isLoading, theme, toggleTheme, signInWithEmail, logout } = useAuth();
   const navigate = useNavigate();
 
-  const [tab, setTab] = useState<'mine' | 'evaluation' | 'community'>('mine');
+  const [tab, setTab] = useState<'mine' | 'evaluation' | 'community'>(() => {
+    if (typeof window !== 'undefined') {
+      const t = new URLSearchParams(window.location.search).get('tab');
+      if (t === 'community' || t === 'explore') return 'community';
+      if (t === 'evaluation') return 'evaluation';
+    }
+    return 'mine';
+  });
   const [evalRoomFilter, setEvalRoomFilter] = useState<string>('all');
   const [selectedFolder, setSelectedFolder] = useState<string>('__all__');
   const [customFolders, setCustomFolders] = useState<string[]>([]);
@@ -160,6 +168,19 @@ export default function TeacherDashboard() {
     }
     setTab('mine');
     setSelectedFolder(name);
+  };
+
+  const handleTogglePublicRoom = async (rm: EscapeRoom) => {
+    const nextPublic = !rm.is_public;
+    setRooms((prev) => prev.map((r) => (r.id === rm.id ? { ...r, is_public: nextPublic } : r)));
+    const { error } = await supabase
+      .from('escape_rooms')
+      .update({ is_public: nextPublic })
+      .eq('id', rm.id);
+    if (error) {
+      setRooms((prev) => prev.map((r) => (r.id === rm.id ? { ...r, is_public: rm.is_public } : r)));
+      alert(error.message || 'No se pudo cambiar la visibilidad de la plantilla');
+    }
   };
 
   const handleDeleteFolder = async (folderName: string) => {
@@ -787,9 +808,28 @@ export default function TeacherDashboard() {
                           <span className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${sk.accentBadge}`}>
                             {sk.icon} {sk.label}
                           </span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EBE3DA] dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                            {evalStyle === 'graded' ? '📊 Evaluado' : evalStyle === 'formative' ? '🎯 Formativo' : '📝 Manual'}
-                          </span>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => handleTogglePublicRoom(rm)}
+                              className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border transition cursor-pointer ${
+                                rm.is_public
+                                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25'
+                                  : 'bg-[#EBE3DA] dark:bg-slate-800 border-[#D9CEC3] dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                              }`}
+                              title={
+                                rm.is_public
+                                  ? 'Plantilla pública en la Comunidad (solo la plantilla, nunca tus salas lanzadas). Pulsa para hacer privada.'
+                                  : 'Plantilla privada. Pulsa para compartirla en la Comunidad de docentes.'
+                              }
+                            >
+                              {rm.is_public ? <Globe className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
+                              <span>{rm.is_public ? 'Pública' : 'Privada'}</span>
+                            </button>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EBE3DA] dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                              {evalStyle === 'graded' ? '📊 Evaluado' : evalStyle === 'formative' ? '🎯 Formativo' : '📝 Manual'}
+                            </span>
+                          </div>
                         </div>
                         <h3 className="text-base font-extrabold text-slate-900 dark:text-white">{rm.title}</h3>
                         {rm.subject && (

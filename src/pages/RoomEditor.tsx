@@ -8,7 +8,9 @@ import {
   Copy,
   Flashlight,
   Gamepad2,
+  Globe,
   Image as ImageIcon,
+  Lock,
   Maximize2,
   Minimize2,
   Plus,
@@ -2550,6 +2552,38 @@ export default function RoomEditor() {
               </label>
             </div>
 
+            {/* Visibilidad de la plantilla en Comunidad */}
+            <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/5 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5 min-w-0 flex-1">
+                <div className="flex items-center gap-2 text-xs font-extrabold text-white">
+                  {room.is_public ? (
+                    <Globe className="w-4 h-4 text-emerald-400 shrink-0" />
+                  ) : (
+                    <Lock className="w-4 h-4 text-slate-400 shrink-0" />
+                  )}
+                  <span>
+                    {room.is_public
+                      ? 'Plantilla pública en la Comunidad Magrana'
+                      : 'Plantilla privada (solo visible para ti)'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Solo se comparte esta <strong>plantilla</strong> para que otros docentes puedan clonarla. Nunca se comparten tus salas lanzadas ni los datos de tus alumnos.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => saveRoomSettings({ is_public: !room.is_public })}
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer shrink-0 ${
+                  room.is_public
+                    ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300 hover:bg-emerald-500/30'
+                    : 'bg-slate-800 border-white/15 text-slate-200 hover:bg-slate-700'
+                }`}
+              >
+                {room.is_public ? '🌐 Pública (hacer privada)' : '🔒 Privada (hacer pública)'}
+              </button>
+            </div>
+
             <div className="flex justify-end">
               <button
                 type="button"
@@ -2570,6 +2604,7 @@ export default function RoomEditor() {
                     collab_mode: room.collab_mode,
                     exploration_mode: room.exploration_mode,
                     allow_pairs: room.allow_pairs,
+                    is_public: Boolean(room.is_public),
                   })
                 }
                 className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black inline-flex items-center gap-2 cursor-pointer"
