@@ -301,4 +301,5 @@ export interface EscapeSession {
   };
   started_at: string;
   paused_at: string | null;
+  created_at?: string;
 }
