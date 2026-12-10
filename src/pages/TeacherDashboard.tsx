@@ -20,14 +20,12 @@ import {
   Lock,
   LogOut,
   Menu,
-  Moon,
   Plus,
   Radio,
   Rocket,
   Search,
   Sparkles,
   Square,
-  Sun,
   Trash2,
   X,
 } from 'lucide-react';
@@ -73,7 +71,7 @@ interface RoomSceneMeta {
 }
 
 export default function TeacherDashboard() {
-  const { user, isLoading, theme, toggleTheme, signInWithEmail, logout } = useAuth();
+  const { user, isLoading, signInWithEmail, logout } = useAuth();
   const navigate = useNavigate();
 
   const [tab, setTab] = useState<'mine' | 'sessions' | 'evaluation' | 'community'>(() => {
@@ -747,14 +745,6 @@ export default function TeacherDashboard() {
           <div className="text-[10px] text-stone-400">Docente</div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-            className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-stone-200 cursor-pointer"
-          >
-            {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-          </button>
           <button
             type="button"
             onClick={logout}
