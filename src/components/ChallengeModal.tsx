@@ -12,6 +12,7 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react';
+import { useMagranaI18n } from '@magrana/ui';
 import type {
   EscapeHotspot,
   InventoryItem,
@@ -62,6 +63,7 @@ export default function ChallengeModal({
   onMinigameFail,
   onRequestHint,
 }: ChallengeModalProps) {
+  const { t } = useMagranaI18n();
   const skinMeta = getSkin(skin);
   const cfg = hotspot.public_config || {};
   const cType = hotspot.challenge_type || 'word';
@@ -288,10 +290,10 @@ export default function ChallengeModal({
           <div className="space-y-0.5">
             <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${skinMeta.accentBadge}`}>
               {hotspot.action_type === 'exit'
-                ? '🚪 Salida Final'
+                ? t('challenge.badgeExit')
                 : cType === 'minigame'
-                ? '🕹️ Minijuego Arcade'
-                : '🔒 Reto / Candado'}
+                ? t('challenge.badgeMinigame')
+                : t('challenge.badgeLock')}
             </span>
             <h3 className="text-lg font-black text-white pt-1">{hotspot.title}</h3>
           </div>
@@ -317,8 +319,8 @@ export default function ChallengeModal({
             <Clock className="w-4 h-4 shrink-0" />
             <span>
               {wrongAttemptsCount > 0
-                ? `Espera progresiva (error n.º ${wrongAttemptsCount}): espera ${cooldownLeft} s antes de volver a intentarlo. Repasa las pistas.`
-                : `Bloqueo temporal anti fuerza bruta: espera ${cooldownLeft} s para volver a intentar.`}
+                ? t('challenge.cooldownProgressive', { count: wrongAttemptsCount, seconds: cooldownLeft })
+                : t('challenge.cooldownGeneric', { seconds: cooldownLeft })}
             </span>
           </div>
         )}
@@ -390,7 +392,7 @@ export default function ChallengeModal({
                 <div className="p-3.5 rounded-2xl bg-black/45 border border-amber-400/30 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-black uppercase tracking-wider text-amber-300">
-                      {cfg.cipher.mode === 'morse' ? '📡 Mensaje en Código Morse' : '🔐 Mensaje Cifrado (César)'}
+                      {cfg.cipher.mode === 'morse' ? t('challenge.cipherMorseTitle') : t('challenge.cipherCaesarTitle')}
                     </span>
                     {cfg.cipher.hint_shift && (
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-200">
@@ -406,7 +408,7 @@ export default function ChallengeModal({
                   {cfg.cipher.mode === 'caesar' ? (
                     <div className="space-y-2.5 pt-1">
                       <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-300">
-                        <span>🎡 Ruleta de equivalencias (gira para alinear la clave)</span>
+                        <span>{t('challenge.caesarWheelLabel')}</span>
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
@@ -439,7 +441,12 @@ export default function ChallengeModal({
                       {/* Tabla de equivalencias letra a letra (sin revelar la palabra automáticamente) */}
                       <div className="p-2.5 rounded-xl bg-slate-950/90 border border-cyan-400/25 space-y-1.5">
                         <div className="flex items-center justify-between text-[10px] font-bold text-slate-400">
-                          <span>Busca cada letra <strong className="text-amber-300">cifrada</strong> y apunta su <strong className="text-cyan-300">letra real</strong>:</span>
+                          <span>
+                            {t('challenge.caesarTableInstructionBefore')}
+                            <strong className="text-amber-300">{t('challenge.caesarTableCipherWord')}</strong>
+                            {t('challenge.caesarTableInstructionMiddle')}
+                            <strong className="text-cyan-300">{t('challenge.caesarTableRealWord')}</strong>:
+                          </span>
                         </div>
                         <div className="grid grid-cols-7 sm:grid-cols-9 gap-1 font-mono text-[11px]">
                           {'QAZWSXEDCRFVTGBYHNUJMIKOLP'.split('').map((cipherChar) => {
@@ -466,7 +473,7 @@ export default function ChallengeModal({
                         onClick={() => setShowMorseChart((v) => !v)}
                         className="w-full py-1.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-[11px] font-bold text-cyan-200 cursor-pointer transition"
                       >
-                        {showMorseChart ? '▲ Ocultar tabla de referencia Morse' : '▼ Ver tabla de referencia Morse (A–Z, 0–9)'}
+                        {showMorseChart ? t('challenge.morseHideTable') : t('challenge.morseShowTable')}
                       </button>
                       {showMorseChart && (
                         <div className="grid grid-cols-4 sm:grid-cols-6 gap-1 p-2 rounded-xl bg-slate-950/90 border border-white/10 max-h-44 overflow-y-auto">
@@ -495,12 +502,12 @@ export default function ChallengeModal({
                   onChange={(e) => setWordInput(e.target.value)}
                   placeholder={
                     cfg.placeholder ||
-                    (cfg.cipher ? 'Escribe la palabra decodificada...' : 'Escribe la palabra o contraseña...')
+                    (cfg.cipher ? t('challenge.wordCipherPlaceholder') : t('challenge.wordPlaceholder'))
                   }
                   className="w-full px-4 py-3 rounded-2xl bg-black/50 border border-white/20 text-white font-bold text-sm focus:outline-none focus:border-amber-400"
                 />
                 <p className="text-[11px] text-slate-400">
-                  {cfg.case_hint || 'No distingue entre mayúsculas, minúsculas ni tildes.'}
+                  {cfg.case_hint || t('challenge.caseInsensitiveHint')}
                 </p>
               </div>
             </div>
@@ -546,7 +553,7 @@ export default function ChallengeModal({
             <div className="space-y-2">
               {inventory.length === 0 ? (
                 <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded-xl p-3">
-                  Tu inventario está vacío. Explora las habitaciones para recoger objetos primero.
+                  {t('challenge.emptyInventory')}
                 </p>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -581,7 +588,11 @@ export default function ChallengeModal({
           {isSwitchesChallenge && (
             <div className="space-y-2.5">
               <p className="text-[11px] text-slate-300 font-bold">
-                🎛️ Activa (<span className="text-emerald-300">ON · Verdadero</span>) o apaga (<span className="text-slate-400">OFF · Falso</span>) cada interruptor:
+                {t('challenge.switchesInstructionBefore')}
+                <span className="text-emerald-300">{t('challenge.switchesOnLabel')}</span>
+                {t('challenge.switchesInstructionMiddle')}
+                <span className="text-slate-400">{t('challenge.switchesOffLabel')}</span>
+                {t('challenge.switchesInstructionAfter')}
               </p>
               <div className="space-y-2">
                 {switchesList.map((sw, idx) => {
@@ -616,7 +627,7 @@ export default function ChallengeModal({
                             isOn ? 'bg-emerald-500/25 text-emerald-300' : 'bg-slate-800 text-slate-400'
                           }`}
                         >
-                          {isOn ? 'ON · V' : 'OFF · F'}
+                          {isOn ? t('challenge.switchBadgeOn') : t('challenge.switchBadgeOff')}
                         </span>
                         <div
                           className={`w-11 h-6 rounded-full p-0.5 transition flex items-center ${
@@ -656,7 +667,7 @@ export default function ChallengeModal({
                     type="button"
                     onClick={() => setSeqTokens([])}
                     className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 cursor-pointer"
-                    title="Borrar secuencia"
+                    title={t('challenge.clearSequence')}
                   >
                     <RotateCcw className="w-4 h-4" />
                   </button>
@@ -703,7 +714,7 @@ export default function ChallengeModal({
           {cType === 'order_match' && cfg.image_target && (
             <div className="space-y-2.5">
               <p className="text-[11px] text-amber-300 font-bold">
-                🎯 Toca directamente sobre la zona correcta de la imagen:
+                {t('challenge.imageTargetPrompt')}
               </p>
               <div
                 onClick={(e) => {
@@ -728,7 +739,7 @@ export default function ChallengeModal({
                   />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-xs text-slate-400">
-                    Sin imagen configurada en este reto
+                    {t('challenge.imageTargetMissing')}
                   </div>
                 )}
 
@@ -755,7 +766,7 @@ export default function ChallengeModal({
           {cType === 'order_match' && clozeCfg && (
             <div className="space-y-3">
               <p className="text-[11px] text-amber-300 font-bold">
-                📄 Completa todos los huecos del texto:
+                {t('challenge.clozePrompt')}
               </p>
               <div className="p-4 rounded-2xl bg-black/40 border border-white/15 text-xs sm:text-sm text-slate-100 leading-8">
                 {clozeParts.map((part, idx) => {
@@ -776,7 +787,7 @@ export default function ChallengeModal({
                         }
                         className="inline-block mx-1 my-0.5 px-2.5 py-1 rounded-lg bg-slate-900 border-2 border-amber-400/50 focus:border-amber-400 text-amber-200 font-bold text-xs sm:text-sm outline-none cursor-pointer"
                       >
-                        <option value="">— elegir —</option>
+                        <option value="">{t('challenge.clozeSelectPlaceholder')}</option>
                         {opts.map((opt) => (
                           <option key={opt} value={opt}>
                             {opt}
@@ -794,14 +805,14 @@ export default function ChallengeModal({
                       onChange={(e) =>
                         setClozeValues((prev) => ({ ...prev, [blankIdx]: e.target.value }))
                       }
-                      placeholder={`hueco ${blankIdx + 1}`}
+                      placeholder={t('challenge.clozeBlankPlaceholder', { index: blankIdx + 1 })}
                       className="inline-block mx-1 my-0.5 w-32 sm:w-36 px-2.5 py-0.5 rounded-lg bg-slate-950 border-2 border-amber-400/50 focus:border-amber-400 text-amber-200 font-bold text-xs sm:text-sm outline-none"
                     />
                   );
                 })}
               </div>
               <p className="text-[11px] text-slate-400">
-                No distingue entre mayúsculas, minúsculas ni tildes.
+                {t('challenge.caseInsensitiveHint')}
               </p>
             </div>
           )}
@@ -811,7 +822,7 @@ export default function ChallengeModal({
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2 text-[11px]">
                 <span className="text-amber-300 font-bold">
-                  🗂️ Clasifica cada tarjeta en su cubo correspondiente:
+                  {t('challenge.bucketsPrompt')}
                 </span>
                 <span className="font-mono font-bold text-slate-300">
                   {Object.keys(bucketAssignments).length}/{shuffledBucketCards.length}
@@ -840,7 +851,7 @@ export default function ChallengeModal({
                     >
                       <div className="text-xs font-black text-white truncate">{cat.label}</div>
                       <div className="text-[10px] font-bold text-amber-300 mt-0.5">
-                        {assignedCount} {assignedCount === 1 ? 'tarjeta' : 'tarjetas'}
+                        {assignedCount} {assignedCount === 1 ? t('challenge.bucketCardSingular') : t('challenge.bucketCardPlural')}
                       </div>
                     </button>
                   );
@@ -901,7 +912,7 @@ export default function ChallengeModal({
             omCfg.mode === 'match' ? (
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <div className="text-[10px] font-black uppercase text-slate-400">Conceptos</div>
+                  <div className="text-[10px] font-black uppercase text-slate-400">{t('challenge.matchConcepts')}</div>
                   {shuffledMatchLeft.map((left) => {
                     const pairedRight = shuffledMatchRight.find(
                       (r) => r.id === matchPairs[left.id]
@@ -928,7 +939,7 @@ export default function ChallengeModal({
                   })}
                 </div>
                 <div className="space-y-1.5">
-                  <div className="text-[10px] font-black uppercase text-slate-400">Parejas</div>
+                  <div className="text-[10px] font-black uppercase text-slate-400">{t('challenge.matchPairs')}</div>
                   {shuffledMatchRight.map((right) => (
                     <button
                       key={right.id}
@@ -948,7 +959,7 @@ export default function ChallengeModal({
               </div>
             ) : (
               <div className="space-y-2">
-                <p className="text-[11px] text-slate-400">Ordena los elementos de arriba (1.º) a abajo:</p>
+                <p className="text-[11px] text-slate-400">{t('challenge.orderInstruction')}</p>
                 {orderList.map((it, idx) => (
                   <div
                     key={it.id}
@@ -994,10 +1005,10 @@ export default function ChallengeModal({
               {cType === 'item' ? <KeyRound className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
               <span>
                 {submitting
-                  ? 'Comprobando...'
+                  ? t('challenge.checking')
                   : cooldownLeft > 0
-                  ? `Espera ${cooldownLeft} s...`
-                  : 'Probar solución'}
+                  ? t('challenge.waitSeconds', { seconds: cooldownLeft })
+                  : t('challenge.submitSolution')}
               </span>
             </button>
           )}
@@ -1014,7 +1025,7 @@ export default function ChallengeModal({
               >
                 <Lightbulb className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-black">Pista {h.level || i + 1}: </span>
+                  <span className="font-black">{t('player.hintNumber', { level: h.level || i + 1 })}</span>
                   <span>{h.text}</span>
                 </div>
               </div>
@@ -1026,7 +1037,7 @@ export default function ChallengeModal({
                 className="text-xs font-bold text-amber-300 hover:text-amber-200 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <HelpCircle className="w-3.5 h-3.5" />
-                <span>Pedir pista ({hintsRemaining} disponibles)</span>
+                <span>{t('challenge.requestHint', { count: hintsRemaining })}</span>
               </button>
             )}
           </div>

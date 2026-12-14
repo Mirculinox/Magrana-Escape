@@ -1,16 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Play, RotateCcw } from 'lucide-react';
+import { useMagranaI18n } from '@magrana/ui';
 import { escapeSound } from '../../utils/sound';
 import { isAdaptiveAssistActive, type MinigameProps } from './types';
 
 const PADS = [
-  { id: 0, label: 'Rojo', base: 'bg-rose-600/40 border-rose-500/60', lit: 'bg-rose-400 border-white shadow-[0_0_25px_#fb7185]' },
-  { id: 1, label: 'Azul', base: 'bg-sky-600/40 border-sky-500/60', lit: 'bg-sky-400 border-white shadow-[0_0_25px_#38bdf8]' },
-  { id: 2, label: 'Verde', base: 'bg-emerald-600/40 border-emerald-500/60', lit: 'bg-emerald-400 border-white shadow-[0_0_25px_#34d399]' },
-  { id: 3, label: 'Ámbar', base: 'bg-amber-600/40 border-amber-500/60', lit: 'bg-amber-400 border-white shadow-[0_0_25px_#fbbf24]' },
+  { id: 0, labelKey: 'minigame.color.red', base: 'bg-rose-600/40 border-rose-500/60', lit: 'bg-rose-400 border-white shadow-[0_0_25px_#fb7185]' },
+  { id: 1, labelKey: 'minigame.color.blue', base: 'bg-sky-600/40 border-sky-500/60', lit: 'bg-sky-400 border-white shadow-[0_0_25px_#38bdf8]' },
+  { id: 2, labelKey: 'minigame.color.green', base: 'bg-emerald-600/40 border-emerald-500/60', lit: 'bg-emerald-400 border-white shadow-[0_0_25px_#34d399]' },
+  { id: 3, labelKey: 'minigame.color.amber', base: 'bg-amber-600/40 border-amber-500/60', lit: 'bg-amber-400 border-white shadow-[0_0_25px_#fbbf24]' },
 ];
 
 export default function SimonSaysGame({ difficulty, failsCount, onWin, onFail }: MinigameProps) {
+  const { t } = useMagranaI18n();
   const assist = isAdaptiveAssistActive(failsCount);
   const baseRounds = difficulty === 'easy' ? 4 : difficulty === 'hard' ? 6 : 5;
   const totalRounds = assist ? Math.max(3, baseRounds - 1) : baseRounds;
@@ -100,10 +102,10 @@ export default function SimonSaysGame({ difficulty, failsCount, onWin, onFail }:
     <div className="space-y-3">
       <div className="flex items-center justify-between text-xs font-bold text-slate-300">
         <span>
-          🧠 {phase === 'showing' ? 'Observa la secuencia...' : phase === 'input' ? '¡Tu turno! Repite los colores' : 'Repite la secuencia luminosa'}
+          🧠 {phase === 'showing' ? t('minigame.simon.showing') : phase === 'input' ? t('minigame.simon.input') : t('minigame.simon.ready')}
         </span>
         <span className="font-mono text-amber-300">
-          Ronda {Math.min(sequence.length, totalRounds)}/{totalRounds}
+          {t('minigame.simon.round', { current: Math.min(sequence.length, totalRounds), total: totalRounds })}
         </span>
       </div>
 
@@ -119,7 +121,7 @@ export default function SimonSaysGame({ difficulty, failsCount, onWin, onFail }:
                 litPad === p.id ? p.lit : p.base
               }`}
             >
-              {p.label}
+              {t(p.labelKey)}
             </button>
           ))}
         </div>
@@ -128,7 +130,7 @@ export default function SimonSaysGame({ difficulty, failsCount, onWin, onFail }:
           <div className="absolute inset-0 bg-slate-950/85 rounded-2xl flex flex-col items-center justify-center gap-3 p-4 text-center">
             <div className="text-3xl">🧠</div>
             <p className="text-xs text-slate-200 max-w-xs">
-              Memoriza y repite <strong>{totalRounds} rondas</strong> de la secuencia luminosa para activar el panel.
+              {t('minigame.simon.intro', { rounds: totalRounds })}
             </p>
             <button
               type="button"
@@ -136,21 +138,21 @@ export default function SimonSaysGame({ difficulty, failsCount, onWin, onFail }:
               className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Play className="w-4 h-4" />
-              <span>Empezar secuencia</span>
+              <span>{t('minigame.simon.start')}</span>
             </button>
           </div>
         )}
 
         {phase === 'lost' && (
           <div className="absolute inset-0 bg-rose-950/90 rounded-2xl flex flex-col items-center justify-center gap-3 p-4 text-center">
-            <div className="text-lg font-black text-rose-200">💥 ¡Secuencia incorrecta!</div>
+            <div className="text-lg font-black text-rose-200">{t('minigame.simon.wrong')}</div>
             <button
               type="button"
               onClick={startGame}
               className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>Reintentar</span>
+              <span>{t('minigame.retry')}</span>
             </button>
           </div>
         )}

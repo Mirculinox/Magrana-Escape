@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Clock, RotateCcw } from 'lucide-react';
+import { useMagranaI18n } from '@magrana/ui';
 import { escapeSound } from '../../utils/sound';
 import { isAdaptiveAssistActive, type MinigameProps } from './types';
 
@@ -22,6 +23,7 @@ function buildDeck(pairCount: number): MemCard[] {
 }
 
 export default function MemoryFlashGame({ difficulty, failsCount, onWin, onFail }: MinigameProps) {
+  const { t } = useMagranaI18n();
   const assist = isAdaptiveAssistActive(failsCount);
   const pairCount = difficulty === 'easy' ? 4 : difficulty === 'hard' ? 6 : 6;
   const timeLimitSec = (difficulty === 'easy' ? 35 : difficulty === 'hard' ? 32 : 42) + (assist ? 12 : 0);
@@ -94,7 +96,7 @@ export default function MemoryFlashGame({ difficulty, failsCount, onWin, onFail 
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between text-xs font-bold text-slate-300">
-        <span>🃏 Empareja los {pairCount} pares de símbolos antes del cierre</span>
+        <span>{t('minigame.memory.controls', { pairs: pairCount })}</span>
         <span className={`font-mono font-black inline-flex items-center gap-1 ${secondsLeft <= 8 ? 'text-rose-400' : 'text-amber-300'}`}>
           <Clock className="w-3.5 h-3.5" />
           {secondsLeft}s
@@ -126,14 +128,14 @@ export default function MemoryFlashGame({ difficulty, failsCount, onWin, onFail 
 
         {status === 'lost' && (
           <div className="absolute inset-0 bg-rose-950/90 rounded-2xl flex flex-col items-center justify-center gap-3 p-4 text-center">
-            <div className="text-lg font-black text-rose-200">⏱️ ¡Tiempo agotado!</div>
+            <div className="text-lg font-black text-rose-200">⏱️ {t('minigame.timeUp')}</div>
             <button
               type="button"
               onClick={reset}
               className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>Reintentar</span>
+              <span>{t('minigame.retry')}</span>
             </button>
           </div>
         )}

@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Play, RotateCcw } from 'lucide-react';
+import { useMagranaI18n } from '@magrana/ui';
 import { escapeSound } from '../../utils/sound';
 import { isAdaptiveAssistActive, type MinigameProps } from './types';
 
 export default function VirusDodgeGame({ difficulty, failsCount, onWin, onFail }: MinigameProps) {
+  const { t } = useMagranaI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const onWinRef = useRef(onWin);
   const onFailRef = useRef(onFail);
@@ -161,8 +163,8 @@ export default function VirusDodgeGame({ difficulty, failsCount, onWin, onFail }
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between text-xs font-bold text-slate-300">
-        <span>👾 Mueve con ← → o arrastrando el ratón/dedo</span>
-        <span className="font-mono text-sky-400">Descarga: {pct}%</span>
+        <span>{t('minigame.virus.controls')}</span>
+        <span className="font-mono text-sky-400">{t('minigame.virus.progress', { pct })}</span>
       </div>
 
       <div className="h-2 rounded-full bg-black/50 overflow-hidden border border-white/10">
@@ -183,7 +185,7 @@ export default function VirusDodgeGame({ difficulty, failsCount, onWin, onFail }
           <div className="absolute inset-0 bg-slate-950/85 flex flex-col items-center justify-center gap-3 p-4 text-center">
             <div className="text-3xl">👾</div>
             <p className="text-xs text-slate-200 max-w-xs">
-              Protege la descarga durante <strong>{targetSec} segundos</strong> esquivando los paquetes corruptos.
+              {t('minigame.virus.intro', { seconds: targetSec })}
             </p>
             <button
               type="button"
@@ -191,21 +193,21 @@ export default function VirusDodgeGame({ difficulty, failsCount, onWin, onFail }
               className="px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Play className="w-4 h-4" />
-              <span>Iniciar descarga</span>
+              <span>{t('minigame.virus.start')}</span>
             </button>
           </div>
         )}
 
         {phase === 'lost' && (
           <div className="absolute inset-0 bg-rose-950/90 flex flex-col items-center justify-center gap-3 p-4 text-center">
-            <div className="text-lg font-black text-rose-200">💥 ¡Impacto al {pct}%!</div>
+            <div className="text-lg font-black text-rose-200">{t('minigame.virus.hit', { pct })}</div>
             <button
               type="button"
               onClick={startGame}
               className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>Reintentar</span>
+              <span>{t('minigame.retry')}</span>
             </button>
           </div>
         )}

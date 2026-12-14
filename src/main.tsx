@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import ReactDOM from 'react-dom/client';
 import { MagranaI18nProvider, normalizeLocale, useMagranaI18n, type MagranaLocale } from '@magrana/ui';
 import App from './App';
+import { ESCAPE_MESSAGES } from './i18n/escapeMessages';
 import './index.css';
 
 function EscapeLocaleSync() {
@@ -38,7 +39,7 @@ const notifyParentLocale = (locale: MagranaLocale) => {
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <MagranaI18nProvider onLocaleChange={notifyParentLocale}>
+    <MagranaI18nProvider appMessages={ESCAPE_MESSAGES} onLocaleChange={notifyParentLocale}>
       <EscapeLocaleSync />
       <App />
     </MagranaI18nProvider>

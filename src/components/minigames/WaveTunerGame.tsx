@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Clock, Radio, RotateCcw } from 'lucide-react';
+import { useMagranaI18n } from '@magrana/ui';
 import { escapeSound } from '../../utils/sound';
 import { isAdaptiveAssistActive, type MinigameProps } from './types';
 
@@ -13,6 +14,7 @@ function createTargetWave() {
 }
 
 export default function WaveTunerGame({ difficulty, failsCount, onWin, onFail }: MinigameProps) {
+  const { t } = useMagranaI18n();
   const assist = isAdaptiveAssistActive(failsCount);
   const timeLimitSec = (difficulty === 'easy' ? 38 : difficulty === 'hard' ? 28 : 32) + (assist ? 8 : 0);
   const freqTol = (difficulty === 'easy' ? 0.38 : difficulty === 'hard' ? 0.18 : 0.26) + (assist ? 0.14 : 0);
@@ -196,7 +198,7 @@ export default function WaveTunerGame({ difficulty, failsCount, onWin, onFail }:
       <div className="flex items-center justify-between text-xs font-bold text-slate-300">
         <span className="inline-flex items-center gap-1.5">
           <Radio className="w-3.5 h-3.5 text-cyan-400" />
-          <span>Iguala la onda cian con la señal objetivo dorada</span>
+          <span>{t('minigame.wave.controls')}</span>
         </span>
         <span
           className={`font-mono font-black inline-flex items-center gap-1 ${
@@ -219,7 +221,7 @@ export default function WaveTunerGame({ difficulty, failsCount, onWin, onFail }:
 
         <div className="absolute top-2.5 left-3 flex items-center gap-2 text-[10px] font-mono font-bold pointer-events-none">
           <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-300">
-            ┅ Objetivo
+            {t('minigame.wave.targetBadge')}
           </span>
           <span
             className={`px-2 py-0.5 rounded border ${
@@ -228,20 +230,20 @@ export default function WaveTunerGame({ difficulty, failsCount, onWin, onFail }:
                 : 'bg-cyan-500/20 border-cyan-400/40 text-cyan-300'
             }`}
           >
-            ━ Tu señal {isAligned ? '· ¡SINTONIZADA!' : ''}
+            {t('minigame.wave.playerBadge')} {isAligned ? t('minigame.wave.tunedTag') : ''}
           </span>
         </div>
 
         {status === 'lost' && (
           <div className="absolute inset-0 z-20 bg-rose-950/90 flex flex-col items-center justify-center gap-3 p-4 text-center">
-            <div className="text-lg font-black text-rose-200">📻 ¡Señal perdida!</div>
+            <div className="text-lg font-black text-rose-200">{t('minigame.wave.lost')}</div>
             <button
               type="button"
               onClick={reset}
               className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>Reintentar</span>
+              <span>{t('minigame.retry')}</span>
             </button>
           </div>
         )}
@@ -252,10 +254,10 @@ export default function WaveTunerGame({ difficulty, failsCount, onWin, onFail }:
         <div className="flex items-center justify-between text-[11px] font-bold">
           <span className={isAligned ? 'text-emerald-300' : 'text-slate-400'}>
             {status === 'won'
-              ? '🔓 ¡Frecuencia fijada con éxito!'
+              ? t('minigame.wave.locked')
               : isAligned
-              ? '⚡ Mantén la sintonía para fijar la señal...'
-              : 'Ajusta Frecuencia y Amplitud'}
+              ? t('minigame.wave.hold')
+              : t('minigame.wave.adjust')}
           </span>
           <span className="font-mono text-emerald-300">{lockPct}%</span>
         </div>
@@ -277,7 +279,7 @@ export default function WaveTunerGame({ difficulty, failsCount, onWin, onFail }:
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-2xl bg-black/40 border border-white/10">
         <label className="space-y-1.5 block">
           <div className="flex items-center justify-between text-xs font-bold">
-            <span className="text-cyan-300">〰️ Frecuencia</span>
+            <span className="text-cyan-300">{t('minigame.wave.frequency')}</span>
             <span className="font-mono text-white">{playerFreq.toFixed(2)} Hz</span>
           </div>
           <input
@@ -294,7 +296,7 @@ export default function WaveTunerGame({ difficulty, failsCount, onWin, onFail }:
 
         <label className="space-y-1.5 block">
           <div className="flex items-center justify-between text-xs font-bold">
-            <span className="text-emerald-300">📶 Amplitud</span>
+            <span className="text-emerald-300">{t('minigame.wave.amplitude')}</span>
             <span className="font-mono text-white">{Math.round(playerAmp * 100)}%</span>
           </div>
           <input

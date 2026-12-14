@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Clock, RotateCcw, Wrench } from 'lucide-react';
+import { useMagranaI18n } from '@magrana/ui';
 import { escapeSound } from '../../utils/sound';
 import { isAdaptiveAssistActive, type MinigameProps } from './types';
 
@@ -180,6 +181,7 @@ function buildScrambledBoard(): PipeTile[][] {
 }
 
 export default function PipeFlowGame({ difficulty, failsCount, onWin, onFail }: MinigameProps) {
+  const { t } = useMagranaI18n();
   const assist = isAdaptiveAssistActive(failsCount);
   const timeLimitSec = (difficulty === 'easy' ? 46 : difficulty === 'hard' ? 28 : 36) + (assist ? 10 : 0);
 
@@ -239,7 +241,7 @@ export default function PipeFlowGame({ difficulty, failsCount, onWin, onFail }: 
       <div className="flex items-center justify-between text-xs font-bold text-slate-300">
         <span className="inline-flex items-center gap-1.5">
           <Wrench className="w-3.5 h-3.5 text-cyan-400" />
-          <span>Pulsa cada tramo para girarlo 90° y llevar energía de ⚡ a 🔋</span>
+          <span>{t('minigame.pipe.controls')}</span>
         </span>
         <span
           className={`font-mono font-black inline-flex items-center gap-1 ${
@@ -254,7 +256,7 @@ export default function PipeFlowGame({ difficulty, failsCount, onWin, onFail }: 
       <div className="relative rounded-2xl bg-slate-950 border border-white/15 p-3 sm:p-4">
         <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider mb-2">
           <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300">
-            ⚡ Entrada (Arriba Izq.)
+            {t('minigame.pipe.input')}
           </span>
           <span
             className={`px-2 py-0.5 rounded-full border ${
@@ -263,7 +265,7 @@ export default function PipeFlowGame({ difficulty, failsCount, onWin, onFail }: 
                 : 'bg-amber-500/15 border-amber-400/35 text-amber-300'
             }`}
           >
-            🔋 Salida (Abajo Der.)
+            {t('minigame.pipe.output')}
           </span>
         </div>
 
@@ -341,14 +343,14 @@ export default function PipeFlowGame({ difficulty, failsCount, onWin, onFail }: 
 
         {status === 'lost' && (
           <div className="absolute inset-0 z-20 bg-rose-950/90 rounded-2xl flex flex-col items-center justify-center gap-3 p-4 text-center">
-            <div className="text-lg font-black text-rose-200">🔧 ¡Tiempo agotado!</div>
+            <div className="text-lg font-black text-rose-200">🔧 {t('minigame.timeUp')}</div>
             <button
               type="button"
               onClick={reset}
               className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>Reintentar</span>
+              <span>{t('minigame.retry')}</span>
             </button>
           </div>
         )}

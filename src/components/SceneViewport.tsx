@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Flashlight, Lock, Search, Sparkles, ZoomIn, ZoomOut } from 'lucide-react';
+import { useMagranaI18n } from '@magrana/ui';
 import type { EscapeHotspot, EscapeScene, ExplorationMode, InventoryItem, ThemeSkin } from '../types/escape';
 import { getSkin } from '../utils/skins';
 
@@ -30,6 +31,7 @@ export default function SceneViewport({
   onBackToParent,
   onHotspotClick,
 }: SceneViewportProps) {
+  const { t } = useMagranaI18n();
   const skinMeta = getSkin(skin);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [pointer, setPointer] = useState<{ x: number; y: number; active: boolean }>({
@@ -99,7 +101,7 @@ export default function SceneViewport({
               className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Volver a {parentSceneTitle || 'la habitación'}</span>
+              <span>{t('scene.backTo', { title: parentSceneTitle || t('scene.defaultRoomName') })}</span>
             </button>
           )}
           <h2 className="text-sm sm:text-base font-black tracking-tight flex items-center gap-2">
@@ -107,18 +109,18 @@ export default function SceneViewport({
             {isDarkMode && (
               <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40 inline-flex items-center gap-1">
                 <Flashlight className="w-3 h-3" />
-                {hasLightItem ? 'Sala a oscuras · Linterna activa' : 'Oscuridad total · Falta linterna'}
+                {hasLightItem ? t('scene.darkWithFlashlight') : t('scene.darkNoFlashlight')}
               </span>
             )}
             {isUvMode && (
               <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-400/40 inline-flex items-center gap-1">
                 <Sparkles className="w-3 h-3" />
-                Luz UV activa
+                {t('scene.uvActive')}
               </span>
             )}
             {lightsTurnedOn && scene.lighting_mode === 'dark_flashlight' && (
               <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
-                💡 ¡Luz restaurada!
+                {t('scene.lightRestored')}
               </span>
             )}
           </h2>
@@ -131,17 +133,17 @@ export default function SceneViewport({
               onClick={handleScanRoom}
               disabled={Date.now() < scanCooldownUntil}
               className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition"
-              title="Resalta brevemente los puntos interactivos de esta sala"
+              title={t('scene.inspectTooltip')}
             >
               <Search className="w-3.5 h-3.5" />
-              <span>Inspeccionar</span>
+              <span>{t('scene.inspectBtn')}</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => setZoom((z) => (z > 1 ? 1 : 1.35))}
             className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs cursor-pointer"
-            title={zoom > 1 ? 'Restablecer zoom' : 'Acercar escena'}
+            title={zoom > 1 ? t('scene.zoomReset') : t('scene.zoomIn')}
           >
             {zoom > 1 ? <ZoomOut className="w-4 h-4" /> : <ZoomIn className="w-4 h-4" />}
           </button>
@@ -156,7 +158,7 @@ export default function SceneViewport({
 
       {selectedItemId && (
         <div className="px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-bold">
-          🎒 Objeto seleccionado: haz clic sobre un elemento de la escena para usarlo.
+          {t('scene.selectedItemHint')}
         </div>
       )}
 
@@ -319,8 +321,8 @@ export default function SceneViewport({
                     <Flashlight className="w-4 h-4 text-amber-400" />
                     <span>
                       {hasLightItem
-                        ? 'Mueve el ratón (o arrastra el dedo) para iluminar la sala con tu linterna'
-                        : 'Está todo a oscuras… busca una linterna en otra sala primero'}
+                        ? t('scene.flashlightPrompt')
+                        : t('scene.needFlashlightPrompt')}
                     </span>
                   </div>
                 </div>

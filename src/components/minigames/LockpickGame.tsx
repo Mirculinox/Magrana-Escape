@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Target } from 'lucide-react';
+import { useMagranaI18n } from '@magrana/ui';
 import { escapeSound } from '../../utils/sound';
 import { isAdaptiveAssistActive, type MinigameProps } from './types';
 
 export default function LockpickGame({ difficulty, failsCount, onWin, onFail }: MinigameProps) {
+  const { t } = useMagranaI18n();
   const assist = isAdaptiveAssistActive(failsCount);
   const totalPins = difficulty === 'easy' ? 3 : difficulty === 'hard' ? 5 : 4;
   const baseZoneWidth = (difficulty === 'easy' ? 24 : difficulty === 'hard' ? 15 : 19) + (assist ? 6 : 0);
@@ -55,18 +57,18 @@ export default function LockpickGame({ difficulty, failsCount, onWin, onFail }: 
       if (next >= totalPins) {
         setPinsLocked(next);
         setWon(true);
-        setFlashMsg('🔓 ¡Todos los pistones alineados!');
+        setFlashMsg(t('minigame.lockpick.allAligned'));
         escapeSound.playUnlock();
         onWin({ elapsed_ms: Math.max(5200, Date.now() - startedAtRef.current) });
       } else {
         setPinsLocked(next);
         setZoneStart(12 + Math.floor(Math.random() * (76 - zoneWidth)));
-        setFlashMsg(`✓ Pistón ${next} fijado`);
+        setFlashMsg(t('minigame.lockpick.pinLocked', { pin: next }));
       }
     } else {
       escapeSound.playError();
       setPinsLocked((prev) => Math.max(0, prev - 1));
-      setFlashMsg('✕ Fallo — retrocede 1 pistón');
+      setFlashMsg(t('minigame.lockpick.miss'));
       onFail();
     }
   };
@@ -88,9 +90,9 @@ export default function LockpickGame({ difficulty, failsCount, onWin, onFail }: 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between text-xs font-bold text-slate-300">
-        <span>🎯 Pulsa Espacio o el botón cuando la aguja cruce la zona verde</span>
+        <span>{t('minigame.lockpick.controls')}</span>
         <span className="font-mono text-emerald-400">
-          Pistones: {pinsLocked}/{totalPins}
+          {t('minigame.lockpick.pins', { locked: pinsLocked, total: totalPins })}
         </span>
       </div>
 
@@ -133,7 +135,7 @@ export default function LockpickGame({ difficulty, failsCount, onWin, onFail }: 
         className="w-full py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-black text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
       >
         <Target className="w-4 h-4" />
-        <span>⚡ Fijar pistón (Espacio)</span>
+        <span>{t('minigame.lockpick.strikeBtn')}</span>
       </button>
     </div>
   );

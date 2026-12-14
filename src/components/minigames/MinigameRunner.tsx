@@ -1,5 +1,6 @@
 import React from 'react';
 import { Shield } from 'lucide-react';
+import { useMagranaI18n } from '@magrana/ui';
 import type { MinigameKind, ThemeSkin } from '../../types/escape';
 import { isAdaptiveAssistActive } from './types';
 import DinoJumpGame from './DinoJumpGame';
@@ -28,6 +29,7 @@ export default function MinigameRunner({
   onWin,
   onFail,
 }: MinigameRunnerProps) {
+  const { t } = useMagranaI18n();
   const assist = isAdaptiveAssistActive(failsCount);
 
   return (
@@ -35,7 +37,7 @@ export default function MinigameRunner({
       {assist && (
         <div className="px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-[11px] font-bold flex items-center gap-2">
           <Shield className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>Modo asistido activado automáticamente tras 5 intentos (ritmo más asequible).</span>
+          <span>{t('minigame.assistBanner')}</span>
         </div>
       )}
 

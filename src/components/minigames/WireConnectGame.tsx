@@ -1,15 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Clock, RotateCcw } from 'lucide-react';
+import { useMagranaI18n } from '@magrana/ui';
 import { escapeSound } from '../../utils/sound';
 import { isAdaptiveAssistActive, type MinigameProps } from './types';
 
 const WIRE_PALETTE = [
-  { id: 'red', label: 'Rojo', hex: '#ef4444' },
-  { id: 'blue', label: 'Azul', hex: '#3b82f6' },
-  { id: 'yellow', label: 'Amarillo', hex: '#eab308' },
-  { id: 'green', label: 'Verde', hex: '#22c55e' },
-  { id: 'purple', label: 'Violeta', hex: '#a855f7' },
-  { id: 'cyan', label: 'Cian', hex: '#06b6d4' },
+  { id: 'red', labelKey: 'minigame.color.red', hex: '#ef4444' },
+  { id: 'blue', labelKey: 'minigame.color.blue', hex: '#3b82f6' },
+  { id: 'yellow', labelKey: 'minigame.color.yellow', hex: '#eab308' },
+  { id: 'green', labelKey: 'minigame.color.green', hex: '#22c55e' },
+  { id: 'purple', labelKey: 'minigame.color.purple', hex: '#a855f7' },
+  { id: 'cyan', labelKey: 'minigame.color.cyan', hex: '#06b6d4' },
 ];
 
 function shuffle<T>(arr: T[]): T[] {
@@ -22,6 +23,7 @@ function shuffle<T>(arr: T[]): T[] {
 }
 
 export default function WireConnectGame({ difficulty, failsCount, onWin, onFail }: MinigameProps) {
+  const { t } = useMagranaI18n();
   const assist = isAdaptiveAssistActive(failsCount);
   const wireCount = difficulty === 'easy' ? 4 : difficulty === 'hard' ? 6 : 5;
   const timeLimitSec = (difficulty === 'easy' ? 32 : difficulty === 'hard' ? 22 : 28) + (assist ? 8 : 0);
@@ -92,7 +94,7 @@ export default function WireConnectGame({ difficulty, failsCount, onWin, onFail 
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between text-xs font-bold text-slate-300">
-        <span>⚡ Pulsa un cable a la izquierda y conéctalo con su color a la derecha</span>
+        <span>{t('minigame.wire.controls')}</span>
         <span className={`font-mono font-black inline-flex items-center gap-1 ${secondsLeft <= 7 ? 'text-rose-400' : 'text-amber-300'}`}>
           <Clock className="w-3.5 h-3.5" />
           {secondsLeft}s
@@ -143,7 +145,7 @@ export default function WireConnectGame({ difficulty, failsCount, onWin, onFail 
                       : 'bg-black/60 hover:bg-white/10'
                   }`}
                 >
-                  <span>{w.label}</span>
+                  <span>{t(w.labelKey)}</span>
                   <span className="w-3.5 h-3.5 rounded-full" style={{ backgroundColor: w.hex }} />
                 </button>
               );
@@ -169,7 +171,7 @@ export default function WireConnectGame({ difficulty, failsCount, onWin, onFail 
                   }`}
                 >
                   <span className="w-3.5 h-3.5 rounded-full" style={{ backgroundColor: w.hex }} />
-                  <span>{w.label}</span>
+                  <span>{t(w.labelKey)}</span>
                 </button>
               );
             })}
@@ -178,14 +180,14 @@ export default function WireConnectGame({ difficulty, failsCount, onWin, onFail 
 
         {status === 'lost' && (
           <div className="absolute inset-0 z-20 bg-rose-950/90 rounded-2xl flex flex-col items-center justify-center gap-3 p-4 text-center">
-            <div className="text-lg font-black text-rose-200">⚡ ¡Tiempo agotado!</div>
+            <div className="text-lg font-black text-rose-200">⚡ {t('minigame.timeUp')}</div>
             <button
               type="button"
               onClick={reset}
               className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>Reintentar</span>
+              <span>{t('minigame.retry')}</span>
             </button>
           </div>
         )}

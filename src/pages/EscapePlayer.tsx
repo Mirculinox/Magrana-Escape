@@ -15,6 +15,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { useMagranaI18n } from '@magrana/ui';
 import { supabase } from '../utils/supabase';
 import { getSkin } from '../utils/skins';
 import { escapeSound } from '../utils/sound';
@@ -60,32 +61,35 @@ function getEscalatedCooldownSeconds(errorCount: number): number {
   return Math.max(1, errorCount) * 30;
 }
 
+type TranslateFn = (key: string, params?: Record<string, string | number>, fallbackText?: string) => string;
+
 function formatSolvedAnswerSummary(
   hs: EscapeHotspot,
   answer: Record<string, any> | undefined,
-  inventory: { id: string; name: string; icon: string }[]
+  inventory: { id: string; name: string; icon: string }[],
+  t: TranslateFn
 ): string[] {
   if (!answer) return [];
   const cfg = hs.public_config || {};
   const cType = hs.challenge_type || 'word';
 
   if (cType === 'numeric' && answer.code !== undefined) {
-    return [`Código introducido: ${String(answer.code)}`];
+    return [t('player.summaryCode', { code: String(answer.code) })];
   }
   if (cType === 'word' && answer.word !== undefined) {
-    return [`Respuesta introducida: «${String(answer.word)}»`];
+    return [t('player.summaryWord', { word: String(answer.word) })];
   }
   if (cType === 'item' && answer.item_id) {
     const it = inventory.find((i) => i.id === answer.item_id);
-    return [it ? `Objeto utilizado: ${it.icon} ${it.name}` : 'Objeto del inventario utilizado'];
+    return [it ? t('player.summaryItem', { icon: it.icon, name: it.name }) : t('player.summaryItemGeneric')];
   }
   if (cType === 'minigame') {
-    return ['Minijuego superado correctamente'];
+    return [t('player.summaryMinigame')];
   }
   if (cType === 'quiz' && Array.isArray(answer.answers)) {
     const qs = cfg.questions || [];
     return qs.map((q, i) => {
-      const qText = (q as any).question || (q as any).text || (q as any).pregunta || `Pregunta ${i + 1}`;
+      const qText = (q as any).question || (q as any).text || (q as any).pregunta || t('player.summaryQuestionFallback', { index: i + 1 });
       const chosenIdx = answer.answers[i];
       const chosenText = q.options?.[chosenIdx] ?? '—';
       return `${i + 1}. ${qText} → ${chosenText}`;
@@ -93,10 +97,10 @@ function formatSolvedAnswerSummary(
   }
   if (cType === 'sequence' && Array.isArray(answer.sequence)) {
     if (Array.isArray(cfg.switches) && cfg.switches.length > 0) {
-      return cfg.switches.map((sw, i) => `${sw.label}: ${answer.sequence[i] === '1' ? 'Verdadero (ON)' : 'Falso (OFF)'}`);
+      return cfg.switches.map((sw, i) => `${sw.label}: ${answer.sequence[i] === '1' ? t('player.summarySwitchOn') : t('player.summarySwitchOff')}`);
     }
     const arrowMap: Record<string, string> = { U: '↑', D: '↓', L: '←', R: '→' };
-    return [`Secuencia: ${answer.sequence.map((t: string) => arrowMap[t] || t).join(' ')}`];
+    return [t('player.summarySequence', { seq: answer.sequence.map((tok: string) => arrowMap[tok] || tok).join(' ') })];
   }
   if (cType === 'order_match') {
     if (cfg.cloze && Array.isArray(answer.expected)) {
@@ -104,7 +108,7 @@ function formatSolvedAnswerSummary(
         const val = answer.expected[Number(idxStr)] || '___';
         return `[${val}]`;
       });
-      return [filled || `Huecos: ${answer.expected.join(', ')}`];
+      return [filled || t('player.summaryClozeFallback', { values: answer.expected.join(', ') })];
     }
     if (cfg.buckets && answer.expected && typeof answer.expected === 'object') {
       const buckets = cfg.buckets.categories || [];
@@ -117,7 +121,7 @@ function formatSolvedAnswerSummary(
       });
     }
     if (cfg.image_target) {
-      return ['Zona correcta localizada en la imagen'];
+      return [t('player.summaryImageTarget')];
     }
     const omCfg = cfg.order_match;
     if (omCfg?.mode === 'match' && answer.expected && typeof answer.expected === 'object') {
@@ -139,6 +143,7 @@ function formatClock(totalSeconds: number): string {
 }
 
 export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
+  const { t } = useMagranaI18n();
   const { pin, roomId: previewRoomId } = useParams<{ pin?: string; roomId?: string }>();
   const [searchParams] = useSearchParams();
   const isTeacherPreview = Boolean(previewRoomId);
@@ -193,9 +198,9 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
           session_id: 'demo-session',
           room_id: DEMO_ESCAPE_BUNDLE.room.id,
           run_key: 'demo',
-          team_name: 'Modo Demo',
+          team_name: t('player.demoTeamName'),
           assigned_role_key: null,
-          members: [{ student_key: 'demo', name: 'Explorador/a' }],
+          members: [{ student_key: 'demo', name: t('player.demoMemberName') }],
           current_scene_id: DEMO_ESCAPE_BUNDLE.scenes[0].id,
           inventory: [],
           solved_hotspot_ids: [],
@@ -321,7 +326,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
         ]);
         if (!active) return;
         if (rErr || !rm) {
-          setErrorMsg('No se pudo cargar la vista previa de este Escape Room.');
+          setErrorMsg(t('player.previewLoadError'));
           return;
         }
         const scList = (scs || []) as EscapeScene[];
@@ -383,9 +388,9 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
           session_id: 'preview-session',
           room_id: rm.id,
           run_key: 'preview',
-          team_name: 'Prueba Docente',
+          team_name: t('player.previewTeamName'),
           assigned_role_key: null,
-          members: [{ student_key: 'preview', name: 'Docente' }],
+          members: [{ student_key: 'preview', name: t('player.previewMemberName') }],
           current_scene_id: targetSc?.id || null,
           inventory: initialInventory,
           solved_hotspot_ids: initialSolvedIds,
@@ -430,7 +435,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
           .maybeSingle();
 
         if (sErr || !sess) {
-          if (active) setErrorMsg(`No se encontró ninguna sesión activa con el PIN ${cleanPin}.`);
+          if (active) setErrorMsg(t('player.sessionNotFound', { pin: cleanPin }));
           return;
         }
         const [{ data: rm }, { data: scs }, { data: hss }] = await Promise.all([
@@ -463,7 +468,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                 setRun(resumed.run as EscapeRun);
                 setShowIntro(false);
                 setJoined(true);
-                showToast('✓ Partida recuperada: continuando por donde lo dejaste');
+                showToast(t('player.resumedToast'));
               }
             }
           }
@@ -471,7 +476,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
           // Si falla la recuperación automática, se muestra el formulario normal de entrada
         }
       } catch (err: any) {
-        if (active) setErrorMsg(err?.message || 'Error al cargar el Escape Room');
+        if (active) setErrorMsg(err?.message || t('player.loadError'));
       } finally {
         if (active) setLoading(false);
       }
@@ -581,7 +586,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
       ? (selectedPartnerObj ? selectedPartnerObj.name : partnerName.trim())
       : '';
     if (isPair && !effectivePartnerName) {
-      alert('Selecciona o escribe el nombre de tu pareja para continuar.');
+      alert(t('player.selectPartnerAlert'));
       return;
     }
 
@@ -618,7 +623,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
           : []),
       ];
       const displayTeam = effectivePartnerName
-        ? `${effectiveSelfName} y ${effectivePartnerName}`
+        ? `${effectiveSelfName} ${t('player.pairJoinConnector')} ${effectivePartnerName}`
         : effectiveSelfName;
 
       const runKey = resolvedSelf.studentId
@@ -651,7 +656,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
       setRun(joinedRun);
       if ((joinedRun.solved_hotspot_ids?.length || 0) > 0 || (joinedRun.inventory?.length || 0) > 0) {
         setShowIntro(false);
-        showToast('✓ Partida recuperada: continuando por donde lo dejaste');
+        showToast(t('player.resumedToast'));
       }
       setJoined(true);
     } finally {
@@ -695,12 +700,12 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
     const missingPrereq = (hs.required_hotspot_ids || []).find((id) => !solvedSet.has(id));
     if (missingPrereq) {
       escapeSound.playError();
-      showToast(hs.public_config?.locked_message || 'Todavía falta resolver algo antes de entrar aquí.');
+      showToast(hs.public_config?.locked_message || t('player.missingPrereqInspect'));
       return;
     }
     if (hs.required_item_id && !run.inventory.some((it) => it.id === hs.required_item_id)) {
       escapeSound.playError();
-      showToast(hs.public_config?.locked_message || 'Necesitas un objeto concreto de tu inventario.');
+      showToast(hs.public_config?.locked_message || t('player.missingItemInspect'));
       return;
     }
 
@@ -768,7 +773,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
       registerWrongAttemptCooldown(hs.id);
       setChallengeFeedback({
         kind: 'error',
-        text: `Incorrecto (error n.º ${nextErrCount}). Espera ${waitSec} s antes de volver a intentarlo y revisa las pistas.`,
+        text: t('player.wrongAttemptDemo', { count: nextErrCount, seconds: waitSec }),
       });
       setRun({ ...run, wrong_attempts_count: run.wrong_attempts_count + 1 });
       return;
@@ -836,15 +841,15 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
   const handleHotspotClick = async (hs: EscapeHotspot) => {
     if (!run) return;
     if (isWaiting) {
-      showToast('🕒 El Escape Room aún no ha comenzado. Espera a que tu docente lo inicie.');
+      showToast(t('player.waitingToast'));
       return;
     }
     if (isPaused) {
-      showToast('⏸️ La sesión está en pausa por el docente.');
+      showToast(t('player.pausedToast'));
       return;
     }
     if (isTimedOut) {
-      showToast('⏰ El tiempo se ha agotado.');
+      showToast(t('player.timeoutToast'));
       return;
     }
     const solved = run.solved_hotspot_ids.includes(hs.id);
@@ -865,7 +870,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
       }
       if (!data?.ok) {
         escapeSound.playError();
-        showToast(data?.message || 'Elemento bloqueado');
+        showToast(data?.message || t('player.lockedDefault'));
         return;
       }
       if (data.run) setRun(data.run as EscapeRun);
@@ -882,7 +887,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
     if (solved) {
       const prevReward = run.unlocked_rewards?.[hs.id] || {};
       setRewardModal({
-        title: `✓ ${hs.title} (resuelto)`,
+        title: `✓ ${hs.title} ${t('player.solvedSuffix')}`,
         reward: prevReward,
         solvedHotspot: hs,
         solvedAnswer: solvedAnswers[hs.id],
@@ -895,7 +900,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
     const missingPrereq = (hs.required_hotspot_ids || []).find((id) => !solvedSet.has(id));
     if (missingPrereq) {
       escapeSound.playError();
-      showToast(hs.public_config?.locked_message || 'Aún falta desbloquear algo antes de resolver este reto.');
+      showToast(hs.public_config?.locked_message || t('player.missingPrereqChallenge'));
       return;
     }
 
@@ -930,7 +935,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
         registerWrongAttemptCooldown(activeChallengeHs.id);
         setChallengeFeedback({
           kind: 'error',
-          text: `${data?.message || 'Solución incorrecta.'} (Error n.º ${nextErrCount} · espera ${waitSec} s)`,
+          text: `${data?.message || t('player.wrongSolutionDefault')} ${t('player.wrongAttemptSuffix', { count: nextErrCount, seconds: waitSec })}`,
         });
         return;
       }
@@ -946,7 +951,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
         if (data.reward && (data.reward.message || data.reward.clue_text || data.reward.grant_item)) {
           setRewardModal({ title: `✓ ${activeChallengeHs.title}`, reward: data.reward });
         } else {
-          showToast(`✓ ¡«${activeChallengeHs.title}» desbloqueado!`);
+          showToast(t('player.unlockedToast', { title: activeChallengeHs.title }));
         }
       }
     } finally {
@@ -988,9 +993,9 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
       session_id: 'demo-session',
       room_id: DEMO_ESCAPE_BUNDLE.room.id,
       run_key: 'demo',
-      team_name: 'Modo Demo',
+      team_name: t('player.demoTeamName'),
       assigned_role_key: null,
-      members: [{ student_key: 'demo', name: 'Explorador/a' }],
+      members: [{ student_key: 'demo', name: t('player.demoMemberName') }],
       current_scene_id: DEMO_ESCAPE_BUNDLE.scenes[0].id,
       inventory: [],
       solved_hotspot_ids: [],
@@ -1016,7 +1021,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 text-sm">
-        Cargando Escape Room...
+        {t('player.loading')}
       </div>
     );
   }
@@ -1026,7 +1031,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
       <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
         <div className="max-w-md w-full rounded-3xl bg-slate-900 border border-white/10 p-7 text-center space-y-4">
           <div className="text-4xl">🔐</div>
-          <h1 className="text-lg font-black text-white">Sesión no encontrada</h1>
+          <h1 className="text-lg font-black text-white">{t('player.sessionNotFoundTitle')}</h1>
           <p className="text-xs text-slate-400">{errorMsg}</p>
           <a
             href={MAGRANA_STUDENT_DASHBOARD_URL}
@@ -1034,7 +1039,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-black"
           >
             <ArrowLeft className="w-4 h-4" />
-            Volver a mi panel de alumno
+            {t('player.backToStudentPanel')}
           </a>
         </div>
       </div>
@@ -1062,7 +1067,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
             {/* Selector Solo vs En pareja */}
             {room.allow_pairs && (
               <div className="space-y-1.5">
-                <span className="text-[11px] font-bold opacity-80 block">¿Cómo vas a hacer este Escape Room?</span>
+                <span className="text-[11px] font-bold opacity-80 block">{t('player.joinHowQuestion')}</span>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -1078,7 +1083,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                     }`}
                   >
                     <span>👤</span>
-                    <span>Solo / Individual</span>
+                    <span>{t('player.modeSolo')}</span>
                   </button>
                   <button
                     type="button"
@@ -1090,7 +1095,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                     }`}
                   >
                     <Users className="w-3.5 h-3.5" />
-                    <span>En pareja</span>
+                    <span>{t('player.modePair')}</span>
                   </button>
                 </div>
               </div>
@@ -1101,27 +1106,27 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
               <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/35 flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-[10px] font-black uppercase tracking-wider text-emerald-300">
-                    ✓ Cuenta de alumno detectada
+                    {t('player.accountDetected')}
                   </div>
                   <div className="text-sm font-black text-white truncate">{resolvedSelf.name}</div>
                 </div>
                 {resolvedSelf.studentId && (
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 shrink-0">
-                    ID vinculado
+                    {t('player.linkedId')}
                   </span>
                 )}
               </div>
             ) : (
               <div>
                 <label className="text-[11px] font-bold opacity-80 block mb-1">
-                  Tu nombre y apellidos
+                  {t('player.yourFullName')}
                 </label>
                 <input
                   type="text"
                   required
                   value={teamName}
                   onChange={(e) => setTeamName(e.target.value)}
-                  placeholder="Ej. Laura García"
+                  placeholder={t('player.yourFullNamePlaceholder')}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-black/45 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400"
                 />
               </div>
@@ -1132,7 +1137,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
               <div>
                 <label className="text-[11px] font-bold opacity-80 flex items-center gap-1.5 mb-1">
                   <Users className="w-3.5 h-3.5" />
-                  <span>Compañero/a de pareja</span>
+                  <span>{t('player.partnerLabel')}</span>
                 </label>
                 {resolvedSelf.hasAccount && availablePartners.length > 0 ? (
                   <select
@@ -1141,7 +1146,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                     onChange={(e) => setPartnerStudentId(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-white/20 text-sm text-white focus:outline-none focus:border-amber-400"
                   >
-                    <option value="">— Selecciona a tu compañero/a de clase —</option>
+                    <option value="">{t('player.partnerSelectPlaceholder')}</option>
                     {availablePartners.map((st) => (
                       <option key={st.id} value={st.id}>
                         {st.name}
@@ -1154,7 +1159,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                     required
                     value={partnerName}
                     onChange={(e) => setPartnerName(e.target.value)}
-                    placeholder="Nombre y apellidos de tu pareja"
+                    placeholder={t('player.partnerInputPlaceholder')}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-black/45 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400"
                   />
                 )}
@@ -1167,7 +1172,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
             disabled={joining}
             className={`w-full py-3 rounded-2xl font-black text-sm cursor-pointer disabled:opacity-40 ${skinMeta.buttonPrimary}`}
           >
-            {joining ? 'Entrando...' : 'Comenzar Escape Room →'}
+            {joining ? t('player.joining') : t('player.startEscape')}
           </button>
         </form>
       </div>
@@ -1184,7 +1189,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
               <Link
                 to={`/editor/${previewRoomId}`}
                 className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white shrink-0"
-                title="Volver al editor"
+                title={t('player.backToEditor')}
               >
                 <ArrowLeft className="w-4 h-4" />
               </Link>
@@ -1192,7 +1197,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
               <Link
                 to="/"
                 className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white shrink-0"
-                title="Salir de la demo"
+                title={t('player.exitDemo')}
               >
                 <ArrowLeft className="w-4 h-4" />
               </Link>
@@ -1201,7 +1206,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                 href={MAGRANA_STUDENT_DASHBOARD_URL}
                 target="_top"
                 className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white shrink-0"
-                title="Volver a mi panel de alumno"
+                title={t('player.backToStudentPanel')}
               >
                 <ArrowLeft className="w-4 h-4" />
               </a>
@@ -1211,12 +1216,12 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                 <h1 className="text-sm sm:text-base font-black text-white truncate">{room.title}</h1>
                 {isDemo && (
                   <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40">
-                    DEMO FASE 1
+                    {t('player.demoBadge')}
                   </span>
                 )}
               </div>
               <p className="text-[11px] opacity-70 truncate">
-                {run?.team_name} · {run?.solved_hotspot_ids.length || 0} hitos resueltos
+                {run?.team_name} · {t('player.milestonesSolved', { count: run?.solved_hotspot_ids.length || 0 })}
               </p>
             </div>
           </div>
@@ -1244,10 +1249,10 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                     ? 'bg-amber-500 text-slate-950 border-amber-400'
                     : 'bg-white/10 text-slate-200 border-white/15'
                 }`}
-                title="Modo Prueba Docente: revela hotspots y textos ocultos"
+                title={t('player.teacherViewTitle')}
               >
                 <Eye className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Vista Profe</span>
+                <span className="hidden sm:inline">{t('player.teacherViewLabel')}</span>
               </button>
             )}
 
@@ -1259,7 +1264,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                 escapeSound.muted = next;
               }}
               className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer"
-              title={muted ? 'Activar efectos de sonido' : 'Silenciar efectos'}
+              title={muted ? t('player.unmuteSound') : t('player.muteSound')}
             >
               {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
             </button>
@@ -1271,13 +1276,13 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
         {/* Banner pausa docente o pista global */}
         {session?.status === 'paused' && (
           <div className="p-4 rounded-2xl bg-amber-500/20 border border-amber-400/50 text-amber-200 text-xs sm:text-sm font-black text-center">
-            ⏸️ Sesión en pausa por el docente. Espera a que se reanude.
+            {t('player.pausedBanner')}
           </div>
         )}
         {session?.global_hint && (
           <div className="p-3.5 rounded-2xl bg-indigo-500/20 border border-indigo-400/40 text-indigo-100 text-xs font-bold flex items-center gap-2">
             <Lightbulb className="w-4 h-4 text-amber-300 shrink-0" />
-            <span>Pista global del docente: {session.global_hint}</span>
+            <span>{t('player.globalHintPrefix')} {session.global_hint}</span>
           </div>
         )}
 
@@ -1285,23 +1290,23 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
         {room.collab_mode !== 'none' && session && (
           <div className="p-3.5 rounded-2xl bg-fuchsia-500/10 border border-fuchsia-400/35 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-black text-fuchsia-300">🤝 Misión Colaborativa</span>
+              <span className="font-black text-fuchsia-300">{t('player.collabMission')}</span>
               {run?.assigned_role_key && (
                 <span className="px-2 py-0.5 rounded-full bg-fuchsia-500/25 text-fuchsia-100 font-bold">
-                  Tu rama: {run.assigned_role_key}
+                  {t('player.collabYourBranch', { branch: run.assigned_role_key })}
                 </span>
               )}
             </div>
             <div className="flex items-center gap-2 flex-wrap">
               {Object.entries(session.collab_state?.fragments || {}).length === 0 ? (
-                <span className="text-[11px] opacity-75">Aún no se ha descubierto ningún fragmento compartido</span>
+                <span className="text-[11px] opacity-75">{t('player.collabNoFragments')}</span>
               ) : (
                 Object.entries(session.collab_state?.fragments || {}).map(([k, f]) => (
                   <span
                     key={k}
                     className="px-2.5 py-0.5 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-mono font-black"
                   >
-                    {f.label || k}: {room.collab_config?.reveal_fragments_globally ? f.value : '✓ Descubierto'}
+                    {f.label || k}: {room.collab_config?.reveal_fragments_globally ? f.value : t('player.collabDiscovered')}
                   </span>
                 ))
               )}
@@ -1316,15 +1321,15 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
             <div className="text-5xl animate-pulse">🕒</div>
             <div className="space-y-1.5">
               <span className="inline-block text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/40">
-                Sala de espera · PIN {session?.pin_code}
+                {t('player.waitingBadge', { pin: session?.pin_code || '' })}
               </span>
               <h2 className="text-xl sm:text-2xl font-black text-white">{room.title}</h2>
               <p className="text-xs sm:text-sm text-slate-300">
-                ¡Ya estás dentro como <strong>{run?.team_name}</strong>! El Escape Room comenzará automáticamente en cuanto tu docente pulse <strong>Iniciar</strong>.
+                {t('player.waitingMessageBefore')}<strong>{run?.team_name}</strong>{t('player.waitingMessageMiddle')}<strong>{t('player.waitingStartWord')}</strong>.
               </p>
             </div>
             <div className="p-3.5 rounded-2xl bg-black/30 border border-white/10 text-xs text-slate-400">
-              No cierres esta pestaña: la primera habitación aparecerá sola al instante.
+              {t('player.waitingKeepTabOpen')}
             </div>
           </div>
         ) : isTimedOut ? (
@@ -1333,27 +1338,27 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
               <Clock className="w-9 h-9" />
             </div>
             <div className="space-y-2 max-w-xl mx-auto">
-              <h2 className="text-2xl sm:text-3xl font-black text-white">⏰ Tiempo agotado</h2>
+              <h2 className="text-2xl sm:text-3xl font-black text-white">{t('player.timeoutTitle')}</h2>
               <p className="text-sm opacity-85 leading-relaxed">
-                {room.timeout_story || 'El tiempo ha terminado antes de abrir la salida final. ¡Buen intento!'}
+                {room.timeout_story || t('player.timeoutDefaultStory')}
               </p>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-2xl mx-auto">
               <div className="p-3.5 rounded-2xl bg-black/35 border border-white/10">
-                <div className="text-[10px] uppercase font-bold opacity-60">Equipo</div>
+                <div className="text-[10px] uppercase font-bold opacity-60">{t('player.statTeam')}</div>
                 <div className="text-sm font-black text-white mt-0.5 truncate">{run?.team_name}</div>
               </div>
               <div className="p-3.5 rounded-2xl bg-black/35 border border-white/10">
-                <div className="text-[10px] uppercase font-bold opacity-60">Hitos resueltos</div>
+                <div className="text-[10px] uppercase font-bold opacity-60">{t('player.statMilestones')}</div>
                 <div className="text-lg font-black text-emerald-300 mt-0.5">{run?.solved_hotspot_ids.length || 0}</div>
               </div>
               <div className="p-3.5 rounded-2xl bg-black/35 border border-white/10">
-                <div className="text-[10px] uppercase font-bold opacity-60">Pistas</div>
+                <div className="text-[10px] uppercase font-bold opacity-60">{t('player.statHints')}</div>
                 <div className="text-lg font-black text-amber-300 mt-0.5">{run?.hints_used_count || 0}</div>
               </div>
               {room.grading_mode === 'graded' && run && run.score !== null && (
                 <div className="p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-400/40">
-                  <div className="text-[10px] uppercase font-bold text-emerald-300">Nota alcanzada</div>
+                  <div className="text-[10px] uppercase font-bold text-emerald-300">{t('player.statScoreReached')}</div>
                   <div className="text-xl font-black text-emerald-300 mt-0.5">
                     {run.score} / {room.grading_config.max_score}
                   </div>
@@ -1367,14 +1372,14 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
               <div className="relative w-full aspect-video max-h-[380px] bg-black overflow-hidden border-b border-white/10">
                 <img
                   src={room.grading_config.victory_image_url}
-                  alt="Escena final"
+                  alt={t('player.victoryImageAlt')}
                   className="w-full h-full object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
                 <div className="absolute bottom-4 left-5 right-5 flex items-center gap-2">
                   <span className="px-3 py-1 rounded-full bg-emerald-500/90 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 shadow">
                     <Trophy className="w-3.5 h-3.5" />
-                    ¡Misión completada!
+                    {t('player.missionCompleted')}
                   </span>
                 </div>
               </div>
@@ -1386,27 +1391,27 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                 </div>
               )}
               <div className="space-y-3 max-w-2xl mx-auto">
-                <h2 className="text-2xl sm:text-3xl font-black text-white">¡Habéis escapado!</h2>
+                <h2 className="text-2xl sm:text-3xl font-black text-white">{t('player.escapedTitle')}</h2>
                 <p className="text-sm sm:text-base opacity-95 leading-relaxed bg-black/30 border border-white/10 rounded-2xl p-4 sm:p-5">
                   {room.victory_story}
                 </p>
               </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-2xl mx-auto">
               <div className="p-3.5 rounded-2xl bg-black/35 border border-white/10">
-                <div className="text-[10px] uppercase font-bold opacity-60">Equipo</div>
+                <div className="text-[10px] uppercase font-bold opacity-60">{t('player.statTeam')}</div>
                 <div className="text-sm font-black text-white mt-0.5 truncate">{run.team_name}</div>
               </div>
               <div className="p-3.5 rounded-2xl bg-black/35 border border-white/10">
-                <div className="text-[10px] uppercase font-bold opacity-60">Pistas usadas</div>
+                <div className="text-[10px] uppercase font-bold opacity-60">{t('player.statHintsUsed')}</div>
                 <div className="text-lg font-black text-amber-300 mt-0.5">{run.hints_used_count}</div>
               </div>
               <div className="p-3.5 rounded-2xl bg-black/35 border border-white/10">
-                <div className="text-[10px] uppercase font-bold opacity-60">Fallos</div>
+                <div className="text-[10px] uppercase font-bold opacity-60">{t('player.statMistakes')}</div>
                 <div className="text-lg font-black text-rose-300 mt-0.5">{run.wrong_attempts_count}</div>
               </div>
               {room.grading_mode === 'graded' && run.score !== null && (
                 <div className="p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-400/40">
-                  <div className="text-[10px] uppercase font-bold text-emerald-300">Nota</div>
+                  <div className="text-[10px] uppercase font-bold text-emerald-300">{t('player.statScore')}</div>
                   <div className="text-xl font-black text-emerald-300 mt-0.5">
                     {run.score} / {room.grading_config.max_score}
                   </div>
@@ -1420,7 +1425,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                 className={`px-5 py-2.5 rounded-xl font-black text-xs inline-flex items-center gap-2 cursor-pointer ${skinMeta.buttonPrimary}`}
               >
                 <RotateCcw className="w-4 h-4" />
-                Volver a jugar la Demo
+                {t('player.replayDemo')}
               </button>
             ) : isTeacherPreview && previewRoomId ? (
               <Link
@@ -1428,7 +1433,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                 className={`px-5 py-2.5 rounded-xl font-black text-xs inline-flex items-center gap-2 ${skinMeta.buttonPrimary}`}
               >
                 <ArrowLeft className="w-4 h-4" />
-                Volver al editor
+                {t('player.backToEditor')}
               </Link>
             ) : (
               <a
@@ -1437,7 +1442,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                 className={`px-5 py-2.5 rounded-xl font-black text-xs inline-flex items-center gap-2 ${skinMeta.buttonPrimary}`}
               >
                 <ArrowLeft className="w-4 h-4" />
-                Volver a mi panel de alumno
+                {t('player.backToStudentPanel')}
               </a>
             )}
             </div>
@@ -1477,7 +1482,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-black uppercase tracking-wider flex items-center gap-1.5 text-white">
                     <Backpack className="w-4 h-4 text-amber-400" />
-                    <span>Inventario ({run?.inventory.length || 0})</span>
+                    <span>{t('player.inventoryTitle', { count: run?.inventory.length || 0 })}</span>
                   </h3>
                   {selectedItemId && (
                     <button
@@ -1485,14 +1490,14 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                       onClick={() => setSelectedItemId(null)}
                       className="text-[10px] font-bold text-amber-300 hover:underline cursor-pointer"
                     >
-                      Soltar
+                      {t('player.inventoryDrop')}
                     </button>
                   )}
                 </div>
 
                 {!run || run.inventory.length === 0 ? (
                   <p className="text-[11px] opacity-65 py-2">
-                    Aún no has recogido objetos. Explora la sala para encontrar llaves, linternas o pistas.
+                    {t('player.inventoryEmpty')}
                   </p>
                 ) : (
                   <div className="space-y-2">
@@ -1526,7 +1531,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                 <div className={`rounded-2xl border p-4 space-y-2.5 ${skinMeta.panelBg} ${skinMeta.panelBorder}`}>
                   <h3 className="text-xs font-black uppercase tracking-wider flex items-center gap-1.5 text-white">
                     <Lightbulb className="w-4 h-4 text-amber-400" />
-                    <span>Cuaderno de pistas</span>
+                    <span>{t('player.clueNotebookTitle')}</span>
                   </h3>
                   <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
                     {Object.entries(run.unlocked_rewards || {})
@@ -1563,7 +1568,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                   <div className={`rounded-2xl border p-4 space-y-2.5 ${skinMeta.panelBg} ${skinMeta.panelBorder}`}>
                     <h3 className="text-xs font-black uppercase tracking-wider flex items-center gap-1.5 text-white">
                       <MapPin className="w-4 h-4 text-emerald-400" />
-                      <span>Habitaciones</span>
+                      <span>{t('player.roomsTitle')}</span>
                     </h3>
                     <div className="space-y-1.5">
                       {mainRooms.map((sc) => {
@@ -1574,12 +1579,12 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                             <div
                               key={sc.id}
                               aria-disabled="true"
-                              title="Habitación bloqueada. Descubre y abre el acceso desde el escenario."
+                              title={t('player.roomLockedTooltip')}
                               className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 bg-black/20 text-slate-500 border border-white/5 select-none cursor-not-allowed opacity-70"
                             >
                               <span className="truncate flex items-center gap-1.5">
                                 <span className="text-[11px]">🔒</span>
-                                <span className="truncate">Sala bloqueada</span>
+                                <span className="truncate">{t('player.roomLockedLabel')}</span>
                               </span>
                             </div>
                           );
@@ -1639,7 +1644,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
               onClick={() => setShowIntro(false)}
               className={`w-full py-3 rounded-2xl font-black text-sm cursor-pointer ${skinMeta.buttonPrimary}`}
             >
-              Entrar a la primera habitación →
+              {t('player.enterFirstRoom')}
             </button>
           </div>
         </div>
@@ -1696,7 +1701,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
               <div className="space-y-0.5 min-w-0">
                 {rewardModal.solvedHotspot && (
                   <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/35">
-                    ✅ Prueba superada
+                    {t('player.challengePassedBadge')}
                   </span>
                 )}
                 <h3 className="text-base font-black text-white truncate">{rewardModal.title}</h3>
@@ -1715,7 +1720,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                 {rewardModal.solvedHotspot.public_config?.prompt && (
                   <div className="p-3.5 rounded-2xl bg-black/35 border border-white/10 space-y-1">
                     <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-                      Enunciado de la prueba
+                      {t('player.challengePromptLabel')}
                     </div>
                     <p className="text-xs sm:text-sm text-slate-200 leading-relaxed whitespace-pre-wrap">
                       {rewardModal.solvedHotspot.public_config.prompt}
@@ -1727,13 +1732,14 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                   const lines = formatSolvedAnswerSummary(
                     rewardModal.solvedHotspot,
                     rewardModal.solvedAnswer,
-                    run?.inventory || []
+                    run?.inventory || [],
+                    t
                   );
                   if (lines.length === 0) return null;
                   return (
                     <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-400/30 space-y-1.5">
                       <div className="text-[10px] font-black uppercase tracking-wider text-emerald-300">
-                        Tu respuesta
+                        {t('player.yourAnswerLabel')}
                       </div>
                       <ul className="space-y-1 text-xs text-emerald-100 leading-snug">
                         {lines.map((line, i) => (
@@ -1747,14 +1753,14 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
                 {rewardModal.unlockedHints && rewardModal.unlockedHints.length > 0 && (
                   <div className="space-y-1.5">
                     <div className="text-[10px] font-black uppercase tracking-wider text-amber-300/80">
-                      Pistas usadas en esta prueba
+                      {t('player.hintsUsedInChallenge')}
                     </div>
                     {rewardModal.unlockedHints.map((h, i) => (
                       <div
                         key={i}
                         className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-200"
                       >
-                        <span className="font-black">Pista {h.level || i + 1}: </span>
+                        <span className="font-black">{t('player.hintNumber', { level: h.level || i + 1 })}</span>
                         <span>{h.text}</span>
                       </div>
                     ))}
@@ -1767,7 +1773,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
               <div className="p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 flex items-center gap-3">
                 <span className="text-3xl">{rewardModal.reward.grant_item.icon}</span>
                 <div>
-                  <div className="text-[10px] font-black uppercase text-emerald-300">Objeto obtenido</div>
+                  <div className="text-[10px] font-black uppercase text-emerald-300">{t('player.itemObtained')}</div>
                   <div className="text-sm font-black text-white">{rewardModal.reward.grant_item.name}</div>
                   <div className="text-xs text-emerald-100/80">{rewardModal.reward.grant_item.description}</div>
                 </div>
@@ -1786,7 +1792,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
               onClick={() => setRewardModal(null)}
               className={`w-full py-2.5 rounded-xl font-black text-xs cursor-pointer ${skinMeta.buttonPrimary}`}
             >
-              Continuar
+              {t('player.continueBtn')}
             </button>
           </div>
         </div>
