@@ -15,7 +15,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { useMagranaI18n } from '@magrana/ui';
+import { useBlockCopyPaste, useMagranaI18n } from '@magrana/ui';
 import { supabase } from '../utils/supabase';
 import { getSkin } from '../utils/skins';
 import { escapeSound } from '../utils/sound';
@@ -224,6 +224,7 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
 
   // UI interaction state
   const [showIntro, setShowIntro] = useState(true);
+  const copyPasteNotice = useBlockCopyPaste(joined && run?.status === 'in_progress');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [activeChallengeHs, setActiveChallengeHs] = useState<EscapeHotspot | null>(null);
   const [challengeFeedback, setChallengeFeedback] = useState<{ kind: 'error' | 'info' | 'success'; text: string } | null>(null);
@@ -1273,6 +1274,11 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
       </header>
 
       <main className="max-w-6xl mx-auto px-4 pt-5 space-y-5">
+        {copyPasteNotice && (
+          <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[120] px-4 py-2.5 rounded-2xl bg-rose-600 text-white text-xs sm:text-sm font-bold shadow-xl border border-rose-400/50 animate-pulse">
+            {copyPasteNotice}
+          </div>
+        )}
         {/* Banner pausa docente o pista global */}
         {session?.status === 'paused' && (
           <div className="p-4 rounded-2xl bg-amber-500/20 border border-amber-400/50 text-amber-200 text-xs sm:text-sm font-black text-center">
