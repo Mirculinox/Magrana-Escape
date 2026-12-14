@@ -16,6 +16,7 @@ import {
   Trophy,
   Users,
 } from 'lucide-react';
+import { useMagranaI18n } from '@magrana/ui';
 import { supabase } from '../utils/supabase';
 import type { EscapeHotspot, EscapeRoom, EscapeRun, EscapeSession } from '../types/escape';
 
@@ -50,9 +51,14 @@ interface EnrichedRun {
   dayLabel: string;
 }
 
-function formatDayKey(iso?: string | null): { key: string; label: string } {
+function formatDayKey(
+  iso: string | null | undefined,
+  intlLocale: string,
+  noDateLabel: string,
+  todayFormatter: (date: string) => string
+): { key: string; label: string } {
   const d = iso ? new Date(iso) : new Date();
-  if (Number.isNaN(d.getTime())) return { key: '0000-00-00', label: 'Sin fecha' };
+  if (Number.isNaN(d.getTime())) return { key: '0000-00-00', label: noDateLabel };
   const yyyy = d.getFullYear();
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const dd = String(d.getDate()).padStart(2, '0');
@@ -60,7 +66,7 @@ function formatDayKey(iso?: string | null): { key: string; label: string } {
 
   const today = new Date();
   const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  const formatted = d.toLocaleDateString('es-ES', {
+  const formatted = d.toLocaleDateString(intlLocale, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -68,7 +74,7 @@ function formatDayKey(iso?: string | null): { key: string; label: string } {
   });
   return {
     key,
-    label: key === todayKey ? `Hoy · ${formatted}` : formatted,
+    label: key === todayKey ? todayFormatter(formatted) : formatted,
   };
 }
 
@@ -78,6 +84,13 @@ export default function EvaluationView({
   controlClasses,
   initialRoomId = 'all',
 }: EvaluationViewProps) {
+  const { t, locale } = useMagranaI18n();
+  const intlLocale = locale === 'ca' || locale === 'va' ? 'ca-ES' : locale === 'gl' ? 'gl-ES' : locale === 'eu' ? 'eu-ES' : 'es-ES';
+  const formatDay = useCallback(
+    (iso?: string | null) =>
+      formatDayKey(iso, intlLocale, t('eval.noDate'), (date) => t('eval.todayPrefix', { date })),
+    [intlLocale, t]
+  );
   const [loading, setLoading] = useState(true);
   const [sessions, setSessions] = useState<EscapeSession[]>([]);
   const [runs, setRuns] = useState<EscapeRun[]>([]);
@@ -203,9 +216,9 @@ export default function EvaluationView({
         if (selectedSessionId !== 'all' && run.session_id !== selectedSessionId) return null;
         const room = roomById.get(run.room_id) || null;
         const className = session.magrana_class_id
-          ? classById.get(session.magrana_class_id) || 'Clase de Magrana Control'
+          ? classById.get(session.magrana_class_id) || t('eval.controlClassFallback')
           : null;
-        const { key: dayKey, label: dayLabel } = formatDayKey(run.started_at || session.started_at);
+        const { key: dayKey, label: dayLabel } = formatDay(run.started_at || session.started_at);
 
         if (q) {
           const membersText = (run.members || []).map((m) => m.name).join(' ').toLowerCase();
@@ -215,7 +228,7 @@ export default function EvaluationView({
         return { run, session, room, className, dayKey, dayLabel };
       })
       .filter((x): x is EnrichedRun => Boolean(x));
-  }, [runs, sessionById, roomById, classById, selectedRoomId, selectedClassFilter, selectedSessionId, searchTerm]);
+  }, [runs, sessionById, roomById, classById, selectedRoomId, selectedClassFilter, selectedSessionId, searchTerm, formatDay, t]);
 
   // Resumen global y analíticas globales del filtro actual (Escape Room / Grupo de Control / Sesión)
   const globalSummary = useMemo(() => {
@@ -263,7 +276,7 @@ export default function EvaluationView({
       const hs = hotspotById.get(lg.hotspot_id);
       const cur = hsStatsMap.get(lg.hotspot_id) || {
         hotspotId: lg.hotspot_id,
-        title: hs?.title || 'Prueba sin título',
+        title: hs?.title || t('eval.untitledChallenge'),
         attempts: 0,
         fails: 0,
         ok: 0,
@@ -291,8 +304,8 @@ export default function EvaluationView({
         return {
           session: s,
           roomTitle: roomById.get(s.room_id)?.title || s.title,
-          className: s.magrana_class_id ? classById.get(s.magrana_class_id) || 'Clase Control' : 'Acceso libre PIN',
-          dayLabel: formatDayKey(s.started_at).label,
+          className: s.magrana_class_id ? classById.get(s.magrana_class_id) || t('eval.controlClassShort') : t('eval.freePinAccess'),
+          dayLabel: formatDay(s.started_at).label,
           participants: sRuns.length,
           escaped: sEscaped,
           avgScore: sAvg,
@@ -312,7 +325,7 @@ export default function EvaluationView({
       challengeDifficulty,
       sessionHistory,
     };
-  }, [enriched, attemptLogs, hotspotById, filteredSessions, selectedSessionId, selectedRoomId, roomById, classById]);
+  }, [enriched, attemptLogs, hotspotById, filteredSessions, selectedSessionId, selectedRoomId, roomById, classById, formatDay, t]);
 
   // Agrupación 1: por Clase de Magrana Control
   const classGroups = useMemo(() => {
@@ -323,14 +336,14 @@ export default function EvaluationView({
         const cid = item.session.magrana_class_id!;
         const entry = map.get(cid) || {
           id: `class:${cid}`,
-          title: item.className || 'Clase sin nombre',
+          title: item.className || t('eval.unnamedClass'),
           items: [],
         };
         entry.items.push(item);
         map.set(cid, entry);
       });
     return Array.from(map.values()).sort((a, b) => a.title.localeCompare(b.title));
-  }, [enriched]);
+  }, [enriched, t]);
 
   // Agrupación 2: Acceso libre por Día
   const dayGroups = useMemo(() => {
@@ -367,7 +380,7 @@ export default function EvaluationView({
     setSavingId(runItem.id);
     try {
       await supabase.from('escape_runs').update({ score: parsed }).eq('id', runItem.id);
-      showToast(`Nota guardada para ${runItem.team_name}`);
+      showToast(t('eval.toastScoreSaved', { team: runItem.team_name }));
     } finally {
       setSavingId(null);
     }
@@ -396,21 +409,31 @@ export default function EvaluationView({
       }
     }
     if (hadError) {
-      showToast('Error al enviar monedas a Edukard. Comprueba la sala vinculada.');
+      showToast(t('eval.toastCoinsError'));
       return;
     }
     await supabase.from('escape_runs').update({ edukard_rewarded: true }).eq('id', run.id);
     setRuns((prev) => prev.map((r) => (r.id === run.id ? { ...r, edukard_rewarded: true } : r)));
-    showToast(`+${coins} 🪙 enviados a ${run.team_name}`);
+    showToast(t('live.toastCoinsSentTeam', { coins, team: run.team_name }));
   };
 
   const exportGroupCsv = (groupTitle: string, items: EnrichedRun[]) => {
-    const header = ['Alumno/Equipo', 'Integrantes', 'Escape Room', 'Estado', 'Hitos', 'Pistas', 'Fallos', 'Nota', 'Fecha'];
+    const header = [
+      t('eval.csvTeam'),
+      t('eval.csvMembers'),
+      t('eval.csvEscapeRoom'),
+      t('eval.csvStatus'),
+      t('eval.csvMilestones'),
+      t('eval.csvHints'),
+      t('eval.csvMistakes'),
+      t('eval.csvScore'),
+      t('eval.csvDate'),
+    ];
     const rows = items.map(({ run, room, dayKey }) => [
       run.team_name,
       (run.members || []).map((m) => m.name).join(' / '),
       room?.title || '',
-      run.status === 'escaped' ? 'Escapado' : run.status,
+      run.status === 'escaped' ? t('live.escapedBadge') : run.status,
       String(run.solved_hotspot_ids?.length || 0),
       String(run.hints_used_count || 0),
       String(run.wrong_attempts_count || 0),
@@ -445,7 +468,7 @@ export default function EvaluationView({
       const hs = hotspotById.get(lg.hotspot_id);
       const cur = map.get(lg.hotspot_id) || {
         hotspotId: lg.hotspot_id,
-        title: hs?.title || 'Prueba',
+        title: hs?.title || t('live.challengeFallback'),
         attempts: 0,
         fails: 0,
         solved: (run.solved_hotspot_ids || []).includes(lg.hotspot_id),
@@ -495,8 +518,8 @@ export default function EvaluationView({
                 </span>
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                {items.length} participaciones · {escapedCount} escapados
-                {avgScore ? ` · Media: ${avgScore}` : ''}
+                {t('eval.groupMeta', { total: items.length, escaped: escapedCount })}
+                {avgScore ? t('eval.groupAvgSuffix', { avg: avgScore }) : ''}
               </div>
             </div>
           </button>
@@ -535,15 +558,19 @@ export default function EvaluationView({
                       {run.status === 'escaped' ? (
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#15803D]/15 text-[#15803D] dark:text-emerald-300 inline-flex items-center gap-1">
                           <Trophy className="w-3 h-3" />
-                          Escapado
+                          {t('live.escapedBadge')}
                         </span>
                       ) : (
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300">
-                          En curso
+                          {t('eval.inProgressBadge')}
                         </span>
                       )}
                       <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                        {evalStyle === 'graded' ? 'Evaluado' : evalStyle === 'formative' ? 'Formativo' : 'Manual'}
+                        {evalStyle === 'graded'
+                          ? t('editor.evalGradedShort')
+                          : evalStyle === 'formative'
+                          ? t('editor.evalFormativeShort')
+                          : t('editor.evalManualShort')}
                       </span>
                     </div>
 
@@ -554,12 +581,12 @@ export default function EvaluationView({
                       <span className="font-mono text-[10px] text-[#78350F] dark:text-amber-400">PIN {session.pin_code}</span>
                       {memberNames.length > 1 && <span>👥 {memberNames.join(' · ')}</span>}
                       {elapsedSec !== null && <span className="font-semibold text-sky-700 dark:text-sky-300">⏱️ {formatDuration(elapsedSec)}</span>}
-                      <span>✓ {run.solved_hotspot_ids?.length || 0} hitos</span>
-                      <span>💡 {run.hints_used_count || 0} pistas</span>
-                      <span>✕ {run.wrong_attempts_count || 0} fallos</span>
+                      <span>{t('eval.milestonesCount', { count: run.solved_hotspot_ids?.length || 0 })}</span>
+                      <span>{t('eval.hintsCount', { count: run.hints_used_count || 0 })}</span>
+                      <span>{t('eval.failsCount', { count: run.wrong_attempts_count || 0 })}</span>
                       {topFail && (
                         <span className="text-rose-600 dark:text-rose-400 font-semibold">
-                          · Más fallos en: «{topFail.title}» ({topFail.fails})
+                          {t('eval.mostFailsIn', { title: topFail.title, count: topFail.fails })}
                         </span>
                       )}
                     </div>
@@ -572,11 +599,11 @@ export default function EvaluationView({
                         onClick={() => setExpandedRunDetails((prev) => ({ ...prev, [run.id]: !prev[run.id] }))}
                         className="px-2 py-1 rounded-lg border border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
                       >
-                        {isDetailOpen ? 'Ocultar detalle' : 'Ver detalle'}
+                        {isDetailOpen ? t('eval.hideDetailBtn') : t('eval.showDetailBtn')}
                       </button>
                     )}
                     <div className="flex items-center gap-1">
-                      <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Nota:</span>
+                      <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{t('eval.scoreLabel')}</span>
                       <input
                         type="number"
                         step="0.5"
@@ -597,21 +624,21 @@ export default function EvaluationView({
                         type="button"
                         onClick={() => handleAwardCoins(item)}
                         className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                        title="Enviar monedas a Magrana Edukard"
+                        title={t('eval.sendCoinsTitle')}
                       >
                         <Coins className="w-3.5 h-3.5" />
-                        <span>Dar 🪙</span>
+                        <span>{t('live.giveCoinsBtn')}</span>
                       </button>
                     )}
                     {run.edukard_rewarded && (
-                      <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400" title="Monedas entregadas">
+                      <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400" title={t('eval.coinsDeliveredTitle')}>
                         ✓ 🪙
                       </span>
                     )}
 
                     <Link
                       to={`/session/${session.id}`}
-                      title="Abrir Sala de Mando de esta sesión"
+                      title={t('eval.openControlRoomTitle')}
                       className="p-1.5 rounded-lg border border-[#D9CEC3] dark:border-slate-700 text-slate-500 hover:text-[#78350F] dark:hover:text-amber-300"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
@@ -623,7 +650,7 @@ export default function EvaluationView({
                 {isDetailOpen && breakdown.length > 0 && (
                   <div className="p-3 rounded-xl bg-[#F5EFEA]/80 dark:bg-slate-900/70 border border-[#D9CEC3]/80 dark:border-slate-700/80 space-y-2 animate-fade-in">
                     <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      Desglose individual por prueba (ordenado por fallos)
+                      {t('eval.individualBreakdownTitle')}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
                       {breakdown.map((b) => (
@@ -640,7 +667,7 @@ export default function EvaluationView({
                             {b.title}
                           </span>
                           <span className="shrink-0 font-extrabold">
-                            {b.fails} {b.fails === 1 ? 'fallo' : 'fallos'}
+                            {b.fails} {b.fails === 1 ? t('live.failSingular') : t('live.failPlural')}
                           </span>
                         </div>
                       ))}
@@ -662,7 +689,7 @@ export default function EvaluationView({
       <div className="magrana-card rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div>
           <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">
-            Escape Room
+            {t('eval.filterRoomLabel')}
           </label>
           <select
             value={selectedRoomId}
@@ -672,7 +699,7 @@ export default function EvaluationView({
             }}
             className="magrana-input w-full px-3 py-2 rounded-xl text-xs font-bold"
           >
-            <option value="all">Todos mis Escape Rooms ({rooms.length})</option>
+            <option value="all">{t('eval.filterAllRooms', { count: rooms.length })}</option>
             {rooms.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.title}
@@ -683,7 +710,7 @@ export default function EvaluationView({
 
         <div>
           <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">
-            Grupo de Magrana Control
+            {t('eval.filterClassLabel')}
           </label>
           <select
             value={selectedClassFilter}
@@ -693,8 +720,8 @@ export default function EvaluationView({
             }}
             className="magrana-input w-full px-3 py-2 rounded-xl text-xs font-bold"
           >
-            <option value="all">Todos los grupos y acceso libre</option>
-            <option value="free">Solo acceso libre por PIN</option>
+            <option value="all">{t('eval.filterAllClasses')}</option>
+            <option value="free">{t('eval.filterFreeOnly')}</option>
             {controlClasses.map((c) => (
               <option key={c.id} value={c.id}>
                 🎓 {c.name}
@@ -705,17 +732,17 @@ export default function EvaluationView({
 
         <div>
           <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">
-            Sesión lanzada / finalizada
+            {t('eval.filterSessionLabel')}
           </label>
           <select
             value={selectedSessionId}
             onChange={(e) => setSelectedSessionId(e.target.value)}
             className="magrana-input w-full px-3 py-2 rounded-xl text-xs font-bold"
           >
-            <option value="all">Todas las sesiones ({filteredSessions.length})</option>
+            <option value="all">{t('eval.filterAllSessions', { count: filteredSessions.length })}</option>
             {filteredSessions.map((s) => (
               <option key={s.id} value={s.id}>
-                PIN {s.pin_code} · {formatDayKey(s.started_at).label} ({s.status === 'finished' ? 'Finalizada' : 'En vivo'})
+                PIN {s.pin_code} · {formatDay(s.started_at).label} ({s.status === 'finished' ? t('eval.statusFinished') : t('eval.statusLive')})
               </option>
             ))}
           </select>
@@ -723,7 +750,7 @@ export default function EvaluationView({
 
         <div>
           <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">
-            Buscar alumno o equipo
+            {t('eval.filterSearchLabel')}
           </label>
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -731,7 +758,7 @@ export default function EvaluationView({
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Ej. Laura, Equipo A..."
+              placeholder={t('eval.filterSearchPh')}
               className="magrana-input w-full pl-8 pr-3 py-2 rounded-xl text-xs"
             />
           </div>
@@ -744,7 +771,7 @@ export default function EvaluationView({
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#78350F] dark:text-amber-400 flex items-center gap-1.5">
               <Calendar className="w-4 h-4" />
-              <span>Sesiones lanzadas ({filteredSessions.length}) · Pulsa una sesión para ver sus analíticas</span>
+              <span>{t('eval.launchedSessionsHeading', { count: filteredSessions.length })}</span>
             </h2>
             {selectedSessionId !== 'all' && (
               <button
@@ -752,7 +779,7 @@ export default function EvaluationView({
                 onClick={() => setSelectedSessionId('all')}
                 className="text-xs font-bold text-[#78350F] dark:text-amber-300 hover:underline cursor-pointer"
               >
-                ← Ver todas las sesiones
+                {t('eval.viewAllSessionsBtn')}
               </button>
             )}
           </div>
@@ -787,11 +814,11 @@ export default function EvaluationView({
                           : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                       }`}
                     >
-                      {s.status === 'finished' ? 'Finalizada' : s.status === 'paused' ? 'Pausa' : 'En vivo'}
+                      {s.status === 'finished' ? t('eval.statusFinished') : s.status === 'paused' ? t('eval.statusPaused') : t('eval.statusLive')}
                     </span>
                   </div>
                   <div className={`text-[10px] mt-0.5 ${isSelected ? 'text-amber-100' : 'text-slate-500 dark:text-slate-400'}`}>
-                    {formatDayKey(s.started_at).label} · {clsName || 'Libre PIN'} · {sRunsCount} part.
+                    {formatDay(s.started_at).label} · {clsName || t('eval.freePinShort')} · {t('eval.partShort', { count: sRunsCount })}
                   </div>
                 </button>
               );
@@ -809,8 +836,8 @@ export default function EvaluationView({
                 <BarChart3 className="w-4 h-4 text-[#78350F] dark:text-amber-400" />
                 <span>
                   {selectedSessionId !== 'all' && sessionById.get(selectedSessionId)
-                    ? `Resumen de la sesión PIN ${sessionById.get(selectedSessionId)!.pin_code}`
-                    : 'Resumen global'}
+                    ? t('eval.sessionSummaryTitle', { pin: sessionById.get(selectedSessionId)!.pin_code })
+                    : t('eval.globalSummaryTitle')}
                   {selectedRoomId !== 'all' && roomById.get(selectedRoomId)
                     ? ` · ${roomById.get(selectedRoomId)!.title}`
                     : ''}
@@ -820,7 +847,7 @@ export default function EvaluationView({
                 </span>
               </h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {globalSummary.sessionHistory.length} sesiones registradas · {globalSummary.totalRuns} participaciones
+                {t('eval.sessionsAndRunsMeta', { sessions: globalSummary.sessionHistory.length, runs: globalSummary.totalRuns })}
               </p>
             </div>
 
@@ -830,7 +857,7 @@ export default function EvaluationView({
               className="px-3.5 py-2 rounded-xl bg-[#78350F]/10 hover:bg-[#78350F]/20 dark:bg-amber-500/20 dark:hover:bg-amber-500/30 text-[#78350F] dark:text-amber-300 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition"
             >
               <BarChart3 className="w-3.5 h-3.5" />
-              <span>{showAnalytics ? 'Ocultar analíticas globales' : 'Desplegar analíticas globales'}</span>
+              <span>{showAnalytics ? t('eval.hideGlobalAnalytics') : t('eval.showGlobalAnalytics')}</span>
               {showAnalytics ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
             </button>
           </div>
@@ -839,49 +866,49 @@ export default function EvaluationView({
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
             <div className="p-3 rounded-xl bg-[#EBE3DA]/50 dark:bg-slate-800/70 border border-[#D9CEC3]/70 dark:border-slate-700/70">
               <div className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                <Users className="w-3 h-3" /> Participaciones
+                <Users className="w-3 h-3" /> {t('eval.kpiParticipations')}
               </div>
               <div className="text-lg font-black text-slate-900 dark:text-white mt-0.5">{globalSummary.totalRuns}</div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400">{globalSummary.escapedCount} escapados</div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400">{t('eval.kpiEscapedCount', { count: globalSummary.escapedCount })}</div>
             </div>
 
             <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25">
               <div className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
-                <Trophy className="w-3 h-3" /> Tasa de éxito
+                <Trophy className="w-3 h-3" /> {t('eval.kpiSuccessRate')}
               </div>
               <div className="text-lg font-black text-emerald-700 dark:text-emerald-300 mt-0.5">{globalSummary.escapeRate}%</div>
-              <div className="text-[10px] text-emerald-700/75 dark:text-emerald-300/75">completaron el escape</div>
+              <div className="text-[10px] text-emerald-700/75 dark:text-emerald-300/75">{t('eval.kpiCompletedEscape')}</div>
             </div>
 
             <div className="p-3 rounded-xl bg-[#78350F]/10 dark:bg-amber-500/10 border border-[#78350F]/25 dark:border-amber-500/25">
               <div className="text-[10px] font-bold uppercase text-[#78350F] dark:text-amber-300 flex items-center gap-1">
-                <GraduationCap className="w-3 h-3" /> Nota media
+                <GraduationCap className="w-3 h-3" /> {t('eval.kpiAvgScore')}
               </div>
               <div className="text-lg font-black text-[#78350F] dark:text-amber-300 mt-0.5">
                 {globalSummary.avgScore !== null ? globalSummary.avgScore.toFixed(1) : '—'}
               </div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400">{globalSummary.scoredCount} evaluados</div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400">{t('eval.kpiEvaluatedCount', { count: globalSummary.scoredCount })}</div>
             </div>
 
             <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/25">
               <div className="text-[10px] font-bold uppercase text-sky-700 dark:text-sky-300 flex items-center gap-1">
-                <Clock className="w-3 h-3" /> Tiempo medio
+                <Clock className="w-3 h-3" /> {t('eval.kpiAvgTime')}
               </div>
               <div className="text-lg font-black text-sky-700 dark:text-sky-300 mt-0.5">
                 {globalSummary.avgElapsed !== null ? formatDuration(globalSummary.avgElapsed) : '—'}
               </div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400">por partida</div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400">{t('eval.kpiPerRun')}</div>
             </div>
 
             <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/25 col-span-2 sm:col-span-1">
               <div className="text-[10px] font-bold uppercase text-rose-700 dark:text-rose-300 flex items-center gap-1">
-                <AlertTriangle className="w-3 h-3" /> Fallos / Pistas
+                <AlertTriangle className="w-3 h-3" /> {t('eval.kpiErrorsHints')}
               </div>
               <div className="text-lg font-black text-rose-700 dark:text-rose-300 mt-0.5">
                 {globalSummary.avgErrors.toFixed(1)} <span className="text-xs font-bold opacity-70">/ {globalSummary.avgHints.toFixed(1)}</span>
               </div>
               <div className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                <Lightbulb className="w-2.5 h-2.5" /> media por equipo
+                <Lightbulb className="w-2.5 h-2.5" /> {t('eval.kpiAvgPerTeam')}
               </div>
             </div>
           </div>
@@ -892,17 +919,17 @@ export default function EvaluationView({
               {/* Distribución de notas */}
               <div className="p-4 rounded-2xl bg-[#F5EFEA]/70 dark:bg-slate-900/60 border border-[#D9CEC3]/70 dark:border-slate-700/70 space-y-3">
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                  Distribución de calificaciones (sobre 10)
+                  {t('eval.gradeDistTitle')}
                 </h3>
                 {globalSummary.scoredCount === 0 ? (
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Aún no hay calificaciones registradas en este filtro.</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{t('eval.noGradesInFilter')}</p>
                 ) : (
                   <div className="space-y-2">
                     {[
-                      { label: 'Sobresaliente (9 – 10)', count: globalSummary.dist.sobresaliente, color: 'bg-emerald-500' },
-                      { label: 'Notable (7 – 8,9)', count: globalSummary.dist.notable, color: 'bg-sky-500' },
-                      { label: 'Aprobado (5 – 6,9)', count: globalSummary.dist.aprobado, color: 'bg-amber-500' },
-                      { label: 'Suspenso (< 5)', count: globalSummary.dist.suspenso, color: 'bg-rose-500' },
+                      { label: t('eval.gradeOutstanding'), count: globalSummary.dist.sobresaliente, color: 'bg-emerald-500' },
+                      { label: t('eval.gradeNotable'), count: globalSummary.dist.notable, color: 'bg-sky-500' },
+                      { label: t('eval.gradePass'), count: globalSummary.dist.aprobado, color: 'bg-amber-500' },
+                      { label: t('eval.gradeFail'), count: globalSummary.dist.suspenso, color: 'bg-rose-500' },
                     ].map((row) => {
                       const pct = Math.round((row.count / Math.max(1, globalSummary.scoredCount)) * 100);
                       return (
@@ -924,10 +951,10 @@ export default function EvaluationView({
               {/* Dificultad por prueba (cuellos de botella) */}
               <div className="p-4 rounded-2xl bg-[#F5EFEA]/70 dark:bg-slate-900/60 border border-[#D9CEC3]/70 dark:border-slate-700/70 space-y-3">
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                  Pruebas con mayor dificultad (fallos registrados)
+                  {t('eval.difficultyTitle')}
                 </h3>
                 {globalSummary.challengeDifficulty.length === 0 ? (
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Sin registros de intentos individuales en las sesiones seleccionadas.</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{t('eval.noAttemptLogs')}</p>
                 ) : (
                   <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                     {globalSummary.challengeDifficulty.slice(0, 8).map((st) => {
@@ -937,7 +964,7 @@ export default function EvaluationView({
                           <div className="flex items-center justify-between gap-2 text-[11px]">
                             <span className="font-bold text-slate-800 dark:text-slate-200 truncate">{st.title}</span>
                             <span className="shrink-0 font-bold text-slate-500 dark:text-slate-400">
-                              <span className="text-rose-600 dark:text-rose-400">{st.fails} fallos</span> · {okRate}% acierto
+                              <span className="text-rose-600 dark:text-rose-400">{t('eval.failsAndSuccessRate', { fails: st.fails, pct: okRate })}</span>
                             </span>
                           </div>
                           <div className="h-1.5 rounded-full bg-rose-500/25 overflow-hidden">
@@ -954,7 +981,7 @@ export default function EvaluationView({
               {globalSummary.sessionHistory.length > 0 && (
                 <div className="lg:col-span-2 p-4 rounded-2xl bg-[#F5EFEA]/70 dark:bg-slate-900/60 border border-[#D9CEC3]/70 dark:border-slate-700/70 space-y-2.5">
                   <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                    Historial de sesiones lanzadas ({globalSummary.sessionHistory.length})
+                    {t('eval.sessionHistoryTitle', { count: globalSummary.sessionHistory.length })}
                   </h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
                     {globalSummary.sessionHistory.map((h) => (
@@ -973,17 +1000,17 @@ export default function EvaluationView({
                                   : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                               }`}
                             >
-                              {h.session.status === 'finished' ? 'Finalizada' : h.session.status === 'paused' ? 'Pausa' : 'En vivo'}
+                              {h.session.status === 'finished' ? t('eval.statusFinished') : h.session.status === 'paused' ? t('eval.statusPaused') : t('eval.statusLive')}
                             </span>
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {h.dayLabel} · {h.className} · {h.participants} part. · {h.escaped} escapados
-                            {h.avgScore ? ` · Media ${h.avgScore}` : ''}
+                            {h.dayLabel} · {h.className} · {t('eval.partShort', { count: h.participants })} · {t('eval.kpiEscapedCount', { count: h.escaped })}
+                            {h.avgScore ? t('eval.sessionHistoryAvg', { avg: h.avgScore }) : ''}
                           </div>
                         </div>
                         <Link
                           to={`/session/${h.session.id}`}
-                          title="Abrir Sala de Mando"
+                          title={t('eval.openControlRoomShort')}
                           className="p-1.5 rounded-lg border border-[#D9CEC3] dark:border-slate-700 text-slate-500 hover:text-[#78350F] dark:hover:text-amber-300 shrink-0"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
@@ -1000,17 +1027,20 @@ export default function EvaluationView({
 
       {loading ? (
         <div className="text-center py-14 text-xs text-slate-500 dark:text-slate-400">
-          Cargando resultados y evaluaciones...
+          {t('eval.loadingResults')}
         </div>
       ) : enriched.length === 0 ? (
         <div className="magrana-card rounded-3xl border-dashed p-12 text-center space-y-2">
           <div className="text-4xl">📊</div>
           <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-            Todavía no hay participaciones para evaluar
+            {t('eval.emptyTitle')}
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-            Cuando lances un Escape Room y el alumnado participe, aquí verás sus entregas agrupadas por{' '}
-            <strong>clase de Magrana Control</strong> o por <strong>día</strong> si entraron libres por PIN.
+            {t('eval.emptyDescBefore')}
+            <strong>{t('eval.emptyDescControl')}</strong>
+            {t('eval.emptyDescMiddle')}
+            <strong>{t('eval.emptyDescDay')}</strong>
+            {t('eval.emptyDescAfter')}
           </p>
         </div>
       ) : (
@@ -1019,7 +1049,7 @@ export default function EvaluationView({
             <section className="space-y-3">
               <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#78350F] dark:text-amber-400 flex items-center gap-1.5">
                 <GraduationCap className="w-4 h-4" />
-                <span>Agrupado por Clases de Magrana Control ({classGroups.length})</span>
+                <span>{t('eval.groupedByClassTitle', { count: classGroups.length })}</span>
               </h2>
               <div className="space-y-3">
                 {classGroups.map((g) =>
@@ -1033,11 +1063,11 @@ export default function EvaluationView({
             <section className="space-y-3">
               <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
                 <Calendar className="w-4 h-4" />
-                <span>Acceso libre por PIN · Agrupado por Día ({dayGroups.length})</span>
+                <span>{t('eval.groupedByDayTitle', { count: dayGroups.length })}</span>
               </h2>
               <div className="space-y-3">
                 {dayGroups.map((g) =>
-                  renderGroupCard(g.id, g.title, <Calendar className="w-4 h-4" />, g.items, 'Acceso libre')
+                  renderGroupCard(g.id, g.title, <Calendar className="w-4 h-4" />, g.items, t('eval.freeAccessBadge'))
                 )}
               </div>
             </section>

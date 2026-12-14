@@ -19,6 +19,7 @@ import {
   Unlock,
   Users,
 } from 'lucide-react';
+import { LanguageSelector, useMagranaI18n } from '@magrana/ui';
 import { supabase } from '../utils/supabase';
 import { getSkin } from '../utils/skins';
 import { copyTextSafe } from '../utils/clipboard';
@@ -46,6 +47,8 @@ function formatStopwatch(totalSeconds: number): string {
 
 export default function LiveControlRoom() {
   const { sessionId } = useParams<{ sessionId: string }>();
+  const { t, locale } = useMagranaI18n();
+  const intlLocale = locale === 'ca' || locale === 'va' ? 'ca-ES' : locale === 'gl' ? 'gl-ES' : locale === 'eu' ? 'eu-ES' : 'es-ES';
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -248,7 +251,7 @@ export default function LiveControlRoom() {
       });
       if (error) return alert(error.message);
       setOverrideGateKey('');
-      showToast('Compuerta colaborativa desbloqueada');
+      showToast(t('live.toastGateUnlocked'));
     } else {
       if (!overrideFragKey.trim() || !overrideFragVal.trim()) return;
       const { error } = await supabase.rpc('escape_teacher_override_collab', {
@@ -261,7 +264,7 @@ export default function LiveControlRoom() {
       if (error) return alert(error.message);
       setOverrideFragKey('');
       setOverrideFragVal('');
-      showToast('Fragmento revelado a la clase');
+      showToast(t('live.toastFragmentRevealed'));
     }
   };
 
@@ -287,22 +290,22 @@ export default function LiveControlRoom() {
       }
     }
     if (hadError) {
-      showToast('No se pudieron enviar algunas monedas a Edukard. Revisa la sala vinculada.');
+      showToast(t('live.toastEdukardError'));
       return;
     }
     await supabase.from('escape_runs').update({ edukard_rewarded: true }).eq('id', runItem.id);
     setRuns((prev) => prev.map((r) => (r.id === runItem.id ? { ...r, edukard_rewarded: true } : r)));
-    showToast(`+${coins} 🪙 enviados a ${runItem.team_name}`);
+    showToast(t('live.toastCoinsSentTeam', { coins, team: runItem.team_name }));
   };
 
   const handleAwardAllEdukardCoins = async () => {
     if (!session?.edukard_room_id) return;
     const pending = runs.filter((r) => !r.edukard_rewarded);
-    if (pending.length === 0) return showToast('Todos los equipos ya recibieron sus monedas');
+    if (pending.length === 0) return showToast(t('live.toastAllCoinsAlreadySent'));
     for (const r of pending) {
       await handleAwardEdukardCoins(r);
     }
-    showToast(`Monedas Edukard enviadas a ${pending.length} equipo(s)`);
+    showToast(t('live.toastCoinsSentAll', { count: pending.length }));
   };
 
   const handleManualScoreChange = async (runItem: EscapeRun, rawVal: string) => {
@@ -314,7 +317,7 @@ export default function LiveControlRoom() {
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 text-sm">
-        Cargando Sala de Mando...
+        {t('live.loading')}
       </div>
     );
   }
@@ -322,7 +325,7 @@ export default function LiveControlRoom() {
   if (!session || !room) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 text-slate-300">
-        Sesión no encontrada.
+        {t('live.notFound')}
       </div>
     );
   }
@@ -342,8 +345,8 @@ export default function LiveControlRoom() {
             <div>
               <h1 className="text-3xl sm:text-4xl font-black text-white">{room.title}</h1>
               <p className="text-sm opacity-75">
-                {escapedCount} / {runs.length} equipos han escapado
-                {session.status === 'paused' ? ' · ⏸️ EN PAUSA' : ''}
+                {t('live.projectorEscaped', { escaped: escapedCount, total: runs.length })}
+                {session.status === 'paused' ? t('live.projectorPausedSuffix') : ''}
               </p>
             </div>
           </div>
@@ -352,17 +355,17 @@ export default function LiveControlRoom() {
             <div className="px-5 py-3 rounded-2xl bg-black/50 border-2 border-sky-400/50 text-center">
               <div className="text-[10px] font-black uppercase tracking-widest text-sky-300">
                 {session.status === 'waiting'
-                  ? 'EN ESPERA'
+                  ? t('live.projectorWaiting')
                   : session.status === 'finished'
-                  ? 'DURACIÓN'
-                  : 'TIEMPO ABIERTA'}
+                  ? t('live.projectorDuration')
+                  : t('live.projectorOpenTime')}
               </div>
               <div className="font-mono text-3xl sm:text-4xl font-black text-white tracking-wider">
                 {formatStopwatch(sessionElapsedSeconds)}
               </div>
             </div>
             <div className="px-6 py-3 rounded-2xl bg-black/50 border-2 border-amber-400/60 text-center">
-              <div className="text-[10px] font-black uppercase tracking-widest text-amber-300">PIN DE ACCESO</div>
+              <div className="text-[10px] font-black uppercase tracking-widest text-amber-300">{t('live.projectorPinLabel')}</div>
               <div className="font-mono text-3xl sm:text-4xl font-black text-white tracking-widest">
                 {session.pin_code}
               </div>
@@ -372,7 +375,7 @@ export default function LiveControlRoom() {
               onClick={() => setProjectorMode(false)}
               className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer"
             >
-              Salir de Proyector
+              {t('live.exitProjectorBtn')}
             </button>
           </div>
         </div>
@@ -380,7 +383,7 @@ export default function LiveControlRoom() {
         {Object.keys(fragments).length > 0 && (
           <div className="max-w-6xl mx-auto p-6 rounded-3xl bg-black/40 border border-amber-400/40 space-y-3">
             <div className="text-xs font-black uppercase tracking-wider text-amber-300">
-              🤝 Fragmentos Colaborativos Descubiertos
+              {t('live.projectorCollabTitle')}
             </div>
             <div className="flex flex-wrap gap-3">
               {Object.entries(fragments).map(([key, frag]) => (
@@ -403,7 +406,7 @@ export default function LiveControlRoom() {
                   <span className="text-base font-black text-white truncate">{r.team_name}</span>
                   {r.status === 'escaped' ? (
                     <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/25 text-emerald-300 text-xs font-black">
-                      🏆 ¡ESCAPADO!
+                      {t('live.projectorEscapedBadge')}
                     </span>
                   ) : (
                     <span className="font-mono text-xs font-black text-amber-300">{pct}%</span>
@@ -418,7 +421,7 @@ export default function LiveControlRoom() {
                   />
                 </div>
                 <div className="text-xs opacity-70 truncate">
-                  📍 {sceneById.get(r.current_scene_id || '')?.title || 'En juego'}
+                  📍 {sceneById.get(r.current_scene_id || '')?.title || t('live.inGameFallback')}
                 </div>
               </div>
             );
@@ -441,7 +444,9 @@ export default function LiveControlRoom() {
             </Link>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">Sala de Mando · {room.title}</h1>
+                <h1 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
+                  {t('live.headerTitle', { title: room.title })}
+                </h1>
                 <button
                   type="button"
                   onClick={async () => {
@@ -453,7 +458,7 @@ export default function LiveControlRoom() {
                     }
                   }}
                   className="px-2.5 py-0.5 rounded-lg bg-[#78350F]/10 dark:bg-amber-500/20 border border-[#78350F]/30 dark:border-amber-400/40 text-[#78350F] dark:text-amber-300 font-mono text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
-                  title="Copiar enlace directo para alumnos"
+                  title={t('live.copyStudentLinkTitle')}
                 >
                   <span>PIN: {session.pin_code}</span>
                   {copiedPin ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
@@ -461,10 +466,10 @@ export default function LiveControlRoom() {
                 <span
                   title={
                     session.status === 'waiting'
-                      ? 'Sesión en espera: pulsa Iniciar para arrancar el cronómetro'
+                      ? t('live.timerWaitingTitle')
                       : session.status === 'finished'
-                      ? 'Duración total de la sesión'
-                      : 'Tiempo que lleva abierta esta sesión'
+                      ? t('live.timerFinishedTitle')
+                      : t('live.timerOpenTitle')
                   }
                   className={`px-2.5 py-0.5 rounded-lg font-mono text-xs font-extrabold inline-flex items-center gap-1 border ${
                     session.status === 'waiting'
@@ -477,28 +482,39 @@ export default function LiveControlRoom() {
                   }`}
                 >
                   <Clock className="w-3 h-3" />
-                  <span>{session.status === 'waiting' ? 'En espera · 00:00' : formatStopwatch(sessionElapsedSeconds)}</span>
+                  <span>{session.status === 'waiting' ? t('live.timerWaitingLabel') : formatStopwatch(sessionElapsedSeconds)}</span>
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {runs.length} equipos conectados · {escapedCount} escapados · Extra: +{Math.round((session.extra_seconds || 0) / 60)} min
+                {t('live.headerStats', {
+                  teams: runs.length,
+                  escaped: escapedCount,
+                  extraMin: Math.round((session.extra_seconds || 0) / 60),
+                })}
                 <span className="ml-2 text-emerald-600 dark:text-emerald-400 font-semibold">
-                  · Auto-refresco activo ({new Date(lastSyncAt).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' })})
+                  {t('live.autoRefreshActive', {
+                    time: new Date(lastSyncAt).toLocaleTimeString(intlLocale, {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      second: '2-digit',
+                    }),
+                  })}
                 </span>
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            <LanguageSelector compact />
             <button
               type="button"
               onClick={() => void refreshLiveState(true)}
               disabled={refreshing}
-              title="Actualizar progreso del alumnado ahora sin salir de la sala"
+              title={t('live.refreshTitle')}
               className="px-2.5 py-1.5 rounded-xl border border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-              <span>Actualizar</span>
+              <span>{t('live.refreshBtn')}</span>
             </button>
             {session.status === 'waiting' ? (
               <button
@@ -506,13 +522,13 @@ export default function LiveControlRoom() {
                 onClick={() =>
                   updateSession(
                     { status: 'active', started_at: new Date().toISOString() },
-                    '🚀 ¡Escape Room iniciado para toda la clase!'
+                    t('live.toastStarted')
                   )
                 }
                 className="px-4 py-1.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
               >
                 <Play className="w-3.5 h-3.5" />
-                <span>Iniciar Escape Room</span>
+                <span>{t('live.startBtn')}</span>
               </button>
             ) : (
               <button
@@ -520,7 +536,7 @@ export default function LiveControlRoom() {
                 onClick={() =>
                   updateSession(
                     { status: session.status === 'paused' ? 'active' : 'paused' },
-                    session.status === 'paused' ? 'Sesión reanudada' : 'Sesión en pausa'
+                    session.status === 'paused' ? t('live.toastResumed') : t('live.toastPaused')
                   )
                 }
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${
@@ -530,7 +546,7 @@ export default function LiveControlRoom() {
                 }`}
               >
                 {session.status === 'paused' ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-                <span>{session.status === 'paused' ? 'Reanudar' : 'Pausar'}</span>
+                <span>{session.status === 'paused' ? t('live.resumeBtn') : t('live.pauseBtn')}</span>
               </button>
             )}
 
@@ -539,7 +555,7 @@ export default function LiveControlRoom() {
               onClick={() =>
                 updateSession(
                   { extra_seconds: (session.extra_seconds || 0) + 300 },
-                  '+5 minutos añadidos a toda la clase'
+                  t('live.toastExtra5Min')
                 )
               }
               className="px-3 py-1.5 rounded-xl bg-[#78350F]/15 hover:bg-[#78350F]/25 border border-[#78350F]/35 text-[#78350F] dark:text-amber-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
@@ -554,21 +570,21 @@ export default function LiveControlRoom() {
               className="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Monitor className="w-3.5 h-3.5" />
-              <span>Vista Proyector</span>
+              <span>{t('live.projectorViewBtn')}</span>
             </button>
 
             {session.status !== 'finished' && (
               <button
                 type="button"
                 onClick={() => {
-                  if (window.confirm('¿Finalizar esta sesión para toda la clase?')) {
-                    updateSession({ status: 'finished' }, 'Sesión finalizada');
+                  if (window.confirm(t('live.finishConfirm'))) {
+                    updateSession({ status: 'finished' }, t('live.toastFinished'));
                   }
                 }}
                 className="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-300 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
               >
                 <StopCircle className="w-3.5 h-3.5" />
-                <span>Finalizar</span>
+                <span>{t('live.finishBtn')}</span>
               </button>
             )}
           </div>
@@ -583,16 +599,16 @@ export default function LiveControlRoom() {
             type="text"
             value={globalHintDraft}
             onChange={(e) => setGlobalHintDraft(e.target.value)}
-            placeholder="Enviar pista global visible en todas las pantallas de clase..."
+            placeholder={t('live.globalHintPlaceholder')}
             className="flex-1 min-w-[220px] px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-xs text-white"
           />
           <button
             type="button"
-            onClick={() => updateSession({ global_hint: globalHintDraft.trim() || null }, 'Pista global actualizada')}
+            onClick={() => updateSession({ global_hint: globalHintDraft.trim() || null }, t('live.toastGlobalHintUpdated'))}
             className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Send className="w-3.5 h-3.5" />
-            <span>Enviar pista</span>
+            <span>{t('live.sendHintBtn')}</span>
           </button>
         </div>
 
@@ -602,10 +618,10 @@ export default function LiveControlRoom() {
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-xs font-black uppercase tracking-wider text-fuchsia-300 flex items-center gap-1.5">
                 <Unlock className="w-4 h-4" />
-                <span>Control Colaborativo (Desbloqueo de emergencia)</span>
+                <span>{t('live.collabControlTitle')}</span>
               </h2>
               <span className="text-[11px] text-slate-400">
-                Compuertas abiertas: {unlockedGates.length} · Fragmentos: {Object.keys(fragments).length}
+                {t('live.collabControlStats', { gates: unlockedGates.length, fragments: Object.keys(fragments).length })}
               </span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
@@ -614,7 +630,7 @@ export default function LiveControlRoom() {
                   type="text"
                   value={overrideGateKey}
                   onChange={(e) => setOverrideGateKey(e.target.value)}
-                  placeholder="Clave compuerta (ej. gate_1)"
+                  placeholder={t('live.gateKeyPlaceholder')}
                   className="flex-1 px-3 py-1.5 rounded-xl bg-slate-950 border border-white/15 text-white"
                 />
                 <button
@@ -622,7 +638,7 @@ export default function LiveControlRoom() {
                   onClick={() => handleCollabOverride('unlock_gate')}
                   className="px-3 py-1.5 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-extrabold cursor-pointer shrink-0"
                 >
-                  🔓 Abrir compuerta
+                  {t('live.openGateBtn')}
                 </button>
               </div>
               <div className="flex gap-2">
@@ -630,14 +646,14 @@ export default function LiveControlRoom() {
                   type="text"
                   value={overrideFragKey}
                   onChange={(e) => setOverrideFragKey(e.target.value)}
-                  placeholder="Rama (ej. Rama A)"
+                  placeholder={t('live.branchPlaceholder')}
                   className="w-32 px-3 py-1.5 rounded-xl bg-slate-950 border border-white/15 text-white"
                 />
                 <input
                   type="text"
                   value={overrideFragVal}
                   onChange={(e) => setOverrideFragVal(e.target.value)}
-                  placeholder="Fragmento (ej. 48)"
+                  placeholder={t('live.fragmentPlaceholder')}
                   className="flex-1 px-3 py-1.5 rounded-xl bg-slate-950 border border-white/15 text-white font-mono"
                 />
                 <button
@@ -645,7 +661,7 @@ export default function LiveControlRoom() {
                   onClick={() => handleCollabOverride('reveal_fragment')}
                   className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold cursor-pointer shrink-0"
                 >
-                  Revelar
+                  {t('live.revealBtn')}
                 </button>
               </div>
             </div>
@@ -657,12 +673,13 @@ export default function LiveControlRoom() {
           <section className="lg:col-span-8 rounded-2xl bg-slate-900 border border-white/10 p-5 space-y-3">
             <h2 className="text-sm font-black text-white flex items-center gap-2">
               <Users className="w-4 h-4 text-amber-400" />
-              <span>Equipos y Alumnos en Vivo ({runs.length})</span>
+              <span>{t('live.teamsHeading', { count: runs.length })}</span>
             </h2>
 
             {runs.length === 0 ? (
               <div className="py-10 text-center text-xs text-slate-400">
-                Esperando a que los alumnos entren con el PIN <strong className="font-mono text-amber-300">{session.pin_code}</strong>...
+                {t('live.waitingForStudentsBefore')}
+                <strong className="font-mono text-amber-300">{session.pin_code}</strong>...
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -685,26 +702,26 @@ export default function LiveControlRoom() {
                           )}
                           {r.status === 'escaped' && (
                             <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 inline-flex items-center gap-1">
-                              <Trophy className="w-3 h-3" /> Escapado
+                              <Trophy className="w-3 h-3" /> {t('live.escapedBadge')}
                             </span>
                           )}
                           {isStuck && (
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 inline-flex items-center gap-1">
-                              <AlertTriangle className="w-3 h-3" /> Posible atasco
+                              <AlertTriangle className="w-3 h-3" /> {t('live.stuckBadge')}
                             </span>
                           )}
                           {isSuspect && (
                             <span
-                              title="Resolvió un candado muy rápido sin abrir pistas previas"
+                              title={t('live.suspectTitle')}
                               className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300"
                             >
-                              ⚡ Revisar posible chivatazo
+                              {t('live.suspectBadge')}
                             </span>
                           )}
                         </div>
 
                         <div className="flex items-center gap-2 text-xs">
-                          <span className="text-sky-300 font-mono font-bold inline-flex items-center gap-1" title="Tiempo dedicado">
+                          <span className="text-sky-300 font-mono font-bold inline-flex items-center gap-1" title={t('live.timeSpentTitle')}>
                             <Clock className="w-3 h-3" />
                             {formatStopwatch(
                               r.elapsed_seconds > 0
@@ -730,8 +747,8 @@ export default function LiveControlRoom() {
                               max={room.grading_config?.max_score || 10}
                               value={r.score ?? ''}
                               onChange={(e) => handleManualScoreChange(r, e.target.value)}
-                              placeholder="Nota"
-                              title="Nota manual del docente"
+                              placeholder={t('live.scorePlaceholder')}
+                              title={t('live.manualScoreTitle')}
                               className="w-16 px-2 py-0.5 rounded-lg bg-slate-950 border border-white/15 text-center text-xs font-bold text-white"
                             />
                           )}
@@ -742,7 +759,7 @@ export default function LiveControlRoom() {
                               className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
                             >
                               <Coins className="w-3 h-3" />
-                              Dar 🪙
+                              {t('live.giveCoinsBtn')}
                             </button>
                           )}
                           {r.edukard_rewarded && (
@@ -752,7 +769,7 @@ export default function LiveControlRoom() {
                       </div>
 
                       <div className="flex items-center gap-3 text-[11px] text-slate-400">
-                        <span className="truncate">📍 {sceneById.get(r.current_scene_id || '')?.title || 'Inicio'}</span>
+                        <span className="truncate">📍 {sceneById.get(r.current_scene_id || '')?.title || t('live.startSceneFallback')}</span>
                         <div className="flex-1 h-2 rounded-full bg-slate-800 overflow-hidden">
                           <div
                             className={`h-full ${r.status === 'escaped' ? 'bg-emerald-400' : 'bg-amber-400'}`}
@@ -768,7 +785,7 @@ export default function LiveControlRoom() {
                         for (const lg of runLogs) {
                           const hs = hotspotById.get(lg.hotspot_id);
                           const cur = byHs.get(lg.hotspot_id) || {
-                            title: hs?.title || 'Prueba',
+                            title: hs?.title || t('live.challengeFallback'),
                             fails: 0,
                             solved: r.solved_hotspot_ids.includes(lg.hotspot_id),
                           };
@@ -785,7 +802,7 @@ export default function LiveControlRoom() {
                               onClick={() => setExpandedRunIds((prev) => ({ ...prev, [r.id]: !prev[r.id] }))}
                               className="text-[11px] font-bold text-amber-300/90 hover:text-amber-200 cursor-pointer"
                             >
-                              {isExp ? '▾ Ocultar detalle de pruebas' : `▸ Ver detalle de pruebas (${sortedHs.length})`}
+                              {isExp ? t('live.hideChallengeDetail') : t('live.showChallengeDetail', { count: sortedHs.length })}
                             </button>
                             {isExp && (
                               <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -799,7 +816,7 @@ export default function LiveControlRoom() {
                                     }`}
                                   >
                                     {item.solved ? '✓ ' : '• '}
-                                    {item.title}: {item.fails} {item.fails === 1 ? 'fallo' : 'fallos'}
+                                    {item.title}: {item.fails} {item.fails === 1 ? t('live.failSingular') : t('live.failPlural')}
                                   </span>
                                 ))}
                               </div>
@@ -819,7 +836,7 @@ export default function LiveControlRoom() {
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <h2 className="text-sm font-black text-white flex items-center gap-2">
                 <BarChart3 className="w-4 h-4 text-sky-400" />
-                <span>Analítica Pedagógica</span>
+                <span>{t('live.analyticsTitle')}</span>
               </h2>
               {session.edukard_room_id && runs.some((r) => !r.edukard_rewarded) && (
                 <button
@@ -828,19 +845,19 @@ export default function LiveControlRoom() {
                   className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Coins className="w-3.5 h-3.5" />
-                  <span>Dar 🪙 a todos</span>
+                  <span>{t('live.giveCoinsAllBtn')}</span>
                 </button>
               )}
             </div>
             {(room.grading_config?.evaluation_style || 'manual') === 'formative' && (
               <div className="px-2.5 py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/30 text-sky-200 text-[11px] font-bold">
-                🎯 Modo Formativo: el alumnado no ve nota; usa esta tabla para reforzar los conceptos con más fallos.
+                {t('live.formativeBanner')}
               </div>
             )}
 
             {challengeStats.length === 0 ? (
               <p className="text-xs text-slate-400 py-4">
-                Cuando los equipos empiecen a resolver retos, aquí verás la tasa de fallos de cada pregunta/enigma para repasar en clase.
+                {t('live.analyticsEmpty')}
               </p>
             ) : (
               <div className="space-y-2">
@@ -851,12 +868,12 @@ export default function LiveControlRoom() {
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-bold text-white truncate">{st.hotspot.title}</span>
                         <span className={`font-mono font-black ${failRate >= 50 ? 'text-rose-400' : 'text-emerald-400'}`}>
-                          {failRate}% fallos
+                          {t('live.failRatePct', { pct: failRate })}
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-400">
-                        {st.attempts} intentos · {st.fails} fallos
-                        {st.shortcuts > 0 ? ` · ⚡ ${st.shortcuts} atajo` : ''}
+                        {t('live.attemptsFails', { attempts: st.attempts, fails: st.fails })}
+                        {st.shortcuts > 0 ? t('live.shortcutSuffix', { count: st.shortcuts }) : ''}
                       </div>
                     </div>
                   );

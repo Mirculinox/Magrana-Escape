@@ -1,4 +1,5 @@
 import type { LocaleDictionaries, TranslationDictionary } from '@magrana/ui';
+import { TEACHER_MESSAGES } from './teacherMessages';
 
 const es: TranslationDictionary = {
   // EscapePlayer — loading, errors & navigation
@@ -1089,9 +1090,9 @@ const eu: TranslationDictionary = {
 };
 
 export const ESCAPE_MESSAGES: LocaleDictionaries = {
-  es,
-  ca,
-  va,
-  gl,
-  eu,
+  es: { ...es, ...TEACHER_MESSAGES.es },
+  ca: { ...ca, ...TEACHER_MESSAGES.ca },
+  va: { ...va, ...TEACHER_MESSAGES.va },
+  gl: { ...gl, ...TEACHER_MESSAGES.gl },
+  eu: { ...eu, ...TEACHER_MESSAGES.eu },
 };

@@ -1,4 +1,5 @@
 import { Copy, Globe, Lock, Save, Settings, Upload } from 'lucide-react';
+import { useMagranaI18n } from '@magrana/ui';
 import { supabase } from '../../utils/supabase';
 import { THEME_SKINS } from '../../utils/skins';
 import { uploadSceneImage } from '../../utils/imageUpload';
@@ -26,16 +27,17 @@ export function EscapeRoomSettingsTab({
   onSaveRoomSettings,
   onShowToast,
 }: EscapeRoomSettingsTabProps) {
+  const { t } = useMagranaI18n();
   return (
     <div className="max-w-3xl mx-auto rounded-3xl bg-slate-900 border border-white/10 p-6 space-y-5">
       <div className="flex items-center gap-2">
         <Settings className="w-5 h-5 text-amber-400" />
-        <h2 className="text-base font-black text-white">Configuración del Escape Room</h2>
+        <h2 className="text-base font-black text-white">{t('editor.settingsTitle')}</h2>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
         <label className="space-y-1 font-bold text-slate-300">
-          <span>Título</span>
+          <span>{t('editor.fieldTitle')}</span>
           <input
             type="text"
             value={room.title}
@@ -44,7 +46,7 @@ export function EscapeRoomSettingsTab({
           />
         </label>
         <label className="space-y-1 font-bold text-slate-300">
-          <span>Asignatura / Módulo</span>
+          <span>{t('editor.fieldSubject')}</span>
           <input
             type="text"
             value={room.subject}
@@ -53,7 +55,7 @@ export function EscapeRoomSettingsTab({
           />
         </label>
         <label className="space-y-1 font-bold text-slate-300">
-          <span>Piel temática</span>
+          <span>{t('editor.fieldSkin')}</span>
           <select
             value={room.theme_skin}
             onChange={(e) => onChangeRoom({ ...room, theme_skin: e.target.value as ThemeSkin })}
@@ -67,7 +69,7 @@ export function EscapeRoomSettingsTab({
           </select>
         </label>
         <label className="space-y-1 font-bold text-slate-300">
-          <span>Límite de tiempo (min, 0 = sin límite)</span>
+          <span>{t('editor.fieldTimeLimit')}</span>
           <input
             type="number"
             min={0}
@@ -80,7 +82,7 @@ export function EscapeRoomSettingsTab({
           />
         </label>
         <label className="space-y-1 font-bold text-slate-300">
-          <span>Tipo de evaluación</span>
+          <span>{t('editor.fieldEvalStyle')}</span>
           <select
             value={
               room.grading_config?.evaluation_style ||
@@ -110,16 +112,16 @@ export function EscapeRoomSettingsTab({
             }}
             className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white"
           >
-            <option value="graded">📊 Evaluado (nota 0–10 automática solo sobre temario)</option>
-            <option value="manual">📝 Manual (sin nota automática, evalúa el docente)</option>
-            <option value="formative">🎯 Formativo (sin nota al alumno, analítica al docente)</option>
+            <option value="graded">{t('editor.evalOptGraded')}</option>
+            <option value="manual">{t('editor.evalOptManual')}</option>
+            <option value="formative">{t('editor.evalOptFormative')}</option>
           </select>
           <span className="text-[10px] font-normal text-slate-400 block">
-            Los minijuegos arcade y las pistas nunca restan nota. En los 3 modos el alumnado gana monedas Edukard si vinculas sala al lanzar.
+            {t('editor.evalStyleHint')}
           </span>
         </label>
         <label className="space-y-1 font-bold text-slate-300">
-          <span>Penalización desde el 2.º error en una prueba (pts)</span>
+          <span>{t('editor.fieldErrorPenalty')}</span>
           <input
             type="number"
             min={0}
@@ -147,11 +149,11 @@ export function EscapeRoomSettingsTab({
             className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white font-bold"
           />
           <span className="text-[10px] font-normal text-slate-400 block">
-            El 1.º error en cada prueba no penaliza; a partir del 2.º fallo en la misma prueba resta estos puntos.
+            {t('editor.errorPenaltyHint')}
           </span>
         </label>
         <label className="space-y-1 font-bold text-slate-300">
-          <span>Monedas Edukard al completar (🪙)</span>
+          <span>{t('editor.fieldEdukardCoins')}</span>
           <input
             type="number"
             min={0}
@@ -179,19 +181,19 @@ export function EscapeRoomSettingsTab({
           />
         </label>
         <label className="space-y-1 font-bold text-slate-300">
-          <span>Modo colaborativo</span>
+          <span>{t('editor.fieldCollabMode')}</span>
           <select
             value={room.collab_mode}
             onChange={(e) => onChangeRoom({ ...room, collab_mode: e.target.value as CollabMode })}
             className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white"
           >
-            <option value="none">Individual / Parejas independientes</option>
-            <option value="roles">🤝 Colaborativo por ramas/roles (contraseña compartida)</option>
-            <option value="class_gates">🚪 Compuertas de clase sincronizadas</option>
+            <option value="none">{t('editor.collabNone')}</option>
+            <option value="roles">{t('editor.collabRoles')}</option>
+            <option value="class_gates">{t('editor.collabGates')}</option>
           </select>
         </label>
         <label className="space-y-1 font-bold text-slate-300">
-          <span>Exploración de hotspots</span>
+          <span>{t('editor.fieldExploration')}</span>
           <select
             value={room.exploration_mode}
             onChange={(e) =>
@@ -199,8 +201,8 @@ export function EscapeRoomSettingsTab({
             }
             className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white"
           >
-            <option value="guided">🔍 Guiada (botón Inspeccionar sala)</option>
-            <option value="detective">🕵️ Detective (sin ayudas visuales)</option>
+            <option value="guided">{t('editor.explorationGuided')}</option>
+            <option value="detective">{t('editor.explorationDetective')}</option>
           </select>
         </label>
         <label className="flex items-center gap-2 font-bold text-slate-200 pt-5 cursor-pointer">
@@ -210,32 +212,32 @@ export function EscapeRoomSettingsTab({
             onChange={(e) => onChangeRoom({ ...room, allow_pairs: e.target.checked })}
             className="w-4 h-4 accent-amber-500"
           />
-          <span>Permitir parejas en un mismo PC</span>
+          <span>{t('editor.allowPairsLabel')}</span>
         </label>
       </div>
 
       {/* Narrativa y Escena Final (Cierre) */}
       <div className="pt-4 border-t border-white/10 space-y-4 text-xs">
         <h3 className="text-sm font-black text-amber-300">
-          🎬 Narrativa y Escena Final (Cierre de la historia)
+          {t('editor.narrativeSectionTitle')}
         </h3>
         <label className="block space-y-1.5 font-bold text-slate-300">
-          <span>Historia inicial (al empezar el Escape Room)</span>
+          <span>{t('editor.introStoryLabel')}</span>
           <textarea
             rows={5}
             value={room.intro_story || ''}
             onChange={(e) => onChangeRoom({ ...room, intro_story: e.target.value })}
-            placeholder="Escribe la introducción inmersiva que leerá el alumnado antes de entrar..."
+            placeholder={t('editor.introStoryPh')}
             className="w-full min-h-[120px] resize-y px-4 py-3 rounded-xl bg-slate-950 border border-white/15 text-sm leading-relaxed text-white focus:outline-none focus:border-amber-400"
           />
         </label>
         <label className="block space-y-1.5 font-bold text-slate-300">
-          <span>Historia final / Desenlace (diapositiva de cierre al escapar)</span>
+          <span>{t('editor.victoryStoryLabel')}</span>
           <textarea
             rows={6}
             value={room.victory_story || ''}
             onChange={(e) => onChangeRoom({ ...room, victory_story: e.target.value })}
-            placeholder="Cuenta cómo termina la aventura cuando logran abrir la última puerta..."
+            placeholder={t('editor.victoryStoryPh')}
             className="w-full min-h-[140px] resize-y px-4 py-3 rounded-xl bg-slate-950 border border-emerald-400/35 text-sm leading-relaxed text-white focus:outline-none focus:border-emerald-400"
           />
         </label>
@@ -244,8 +246,8 @@ export function EscapeRoomSettingsTab({
             <Upload className="w-3.5 h-3.5" />
             <span>
               {room.grading_config?.victory_image_url
-                ? 'Cambiar imagen de cierre'
-                : 'Subir imagen de cierre (diapo final)'}
+                ? t('editor.changeClosingImg')
+                : t('editor.uploadClosingImg')}
             </span>
             <input
               type="file"
@@ -262,9 +264,9 @@ export function EscapeRoomSettingsTab({
                     .from('escape_rooms')
                     .update({ grading_config: nextCfg })
                     .eq('id', room.id);
-                  onShowToast('Imagen de cierre guardada');
+                  onShowToast(t('editor.toastClosingImgSaved'));
                 } catch (err: any) {
-                  alert(err?.message || 'Error al subir imagen de cierre');
+                  alert(err?.message || t('editor.uploadClosingImgError'));
                 }
               }}
             />
@@ -274,12 +276,12 @@ export function EscapeRoomSettingsTab({
               type="button"
               onClick={async () => {
                 const ok = await copyTextSafe(room.grading_config?.victory_image_prompt || '');
-                if (ok) onShowToast('Prompt de imagen final copiado');
+                if (ok) onShowToast(t('editor.toastClosingPromptCopied'));
               }}
               className="px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
             >
               <Copy className="w-3.5 h-3.5" />
-              <span>Prompt imagen final IA</span>
+              <span>{t('editor.closingPromptBtn')}</span>
             </button>
           )}
         </div>
@@ -287,18 +289,18 @@ export function EscapeRoomSettingsTab({
           <div className="relative w-full max-w-md aspect-video rounded-2xl overflow-hidden border border-emerald-400/40">
             <img
               src={room.grading_config.victory_image_url}
-              alt="Escena final"
+              alt={t('player.victoryImageAlt')}
               className="w-full h-full object-cover"
             />
           </div>
         )}
         <label className="block space-y-1.5 font-bold text-slate-300">
-          <span>Mensaje si se agota el tiempo</span>
+          <span>{t('editor.timeoutStoryLabel')}</span>
           <textarea
             rows={4}
             value={room.timeout_story || ''}
             onChange={(e) => onChangeRoom({ ...room, timeout_story: e.target.value })}
-            placeholder="Mensaje narrativo que aparece si el cronómetro llega a 00:00..."
+            placeholder={t('editor.timeoutStoryPh')}
             className="w-full min-h-[100px] resize-y px-4 py-3 rounded-xl bg-slate-950 border border-white/15 text-sm leading-relaxed text-white focus:outline-none focus:border-amber-400"
           />
         </label>
@@ -315,12 +317,14 @@ export function EscapeRoomSettingsTab({
             )}
             <span>
               {room.is_public
-                ? 'Plantilla pública en la Comunidad Magrana'
-                : 'Plantilla privada (solo visible para ti)'}
+                ? t('editor.publicTemplateTitle')
+                : t('editor.privateTemplateTitle')}
             </span>
           </div>
           <p className="text-[11px] text-slate-400">
-            Solo se comparte esta <strong>plantilla</strong> para que otros docentes puedan clonarla. Nunca se comparten tus salas lanzadas ni los datos de tus alumnos.
+            {t('editor.publicTemplateDescBefore')}
+            <strong>{t('editor.publicTemplateDescStrong')}</strong>
+            {t('editor.publicTemplateDescAfter')}
           </p>
         </div>
         <button
@@ -332,7 +336,7 @@ export function EscapeRoomSettingsTab({
               : 'bg-slate-800 border-white/15 text-slate-200 hover:bg-slate-700'
           }`}
         >
-          {room.is_public ? '🌐 Pública (hacer privada)' : '🔒 Privada (hacer pública)'}
+          {room.is_public ? t('editor.makePrivateBtn') : t('editor.makePublicBtn')}
         </button>
       </div>
 
@@ -362,7 +366,7 @@ export function EscapeRoomSettingsTab({
           className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black inline-flex items-center gap-2 cursor-pointer"
         >
           <Save className="w-4 h-4" />
-          <span>Guardar ajustes</span>
+          <span>{t('editor.saveSettingsBtn')}</span>
         </button>
       </div>
     </div>

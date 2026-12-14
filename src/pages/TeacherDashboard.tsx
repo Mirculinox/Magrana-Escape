@@ -29,6 +29,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { LanguageSelector, useMagranaI18n } from '@magrana/ui';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../context/AuthContext';
 import { getSkin, THEME_SKINS } from '../utils/skins';
@@ -51,10 +52,11 @@ function generatePin(): string {
   return out;
 }
 
-function formatDateShort(iso?: string): string {
+function formatDateShort(iso?: string, locale = 'es'): string {
   if (!iso) return '';
   try {
-    return new Date(iso).toLocaleDateString('es-ES', {
+    const intlLocale = locale === 'ca' || locale === 'va' ? 'ca-ES' : locale === 'gl' ? 'gl-ES' : locale === 'eu' ? 'eu-ES' : 'es-ES';
+    return new Date(iso).toLocaleDateString(intlLocale, {
       day: '2-digit',
       month: 'short',
       hour: '2-digit',
@@ -72,6 +74,7 @@ interface RoomSceneMeta {
 
 export default function TeacherDashboard() {
   const { user, isLoading, signInWithEmail, logout } = useAuth();
+  const { t, locale } = useMagranaI18n();
   const navigate = useNavigate();
 
   const [tab, setTab] = useState<'mine' | 'sessions' | 'evaluation' | 'community'>(() => {
@@ -175,7 +178,7 @@ export default function TeacherDashboard() {
       setControlClasses(
         (clsRes.data || [])
           .filter((c: any) => !c.payload?.is_archived)
-          .map((c: any) => ({ id: String(c.id), name: c.payload?.name || 'Clase' }))
+          .map((c: any) => ({ id: String(c.id), name: c.payload?.name || t('teacher.defaultClassName') }))
       );
       setEdukardRooms((eduRes.data || []) as Array<{ id: string; title: string }>);
 
@@ -310,7 +313,7 @@ export default function TeacherDashboard() {
   }, [communityRooms, communitySearch, communitySkinFilter]);
 
   const handleCreateFolder = () => {
-    const name = window.prompt('Nombre de la nueva carpeta (ej. 1º SMR, Historia, 3º ESO):')?.trim();
+    const name = window.prompt(t('teacher.newFolderPrompt'))?.trim();
     if (!name) return;
     if (!allFolders.includes(name)) {
       persistFolders([...customFolders, name]);
@@ -328,12 +331,12 @@ export default function TeacherDashboard() {
       .eq('id', rm.id);
     if (error) {
       setRooms((prev) => prev.map((r) => (r.id === rm.id ? { ...r, is_public: rm.is_public } : r)));
-      alert(error.message || 'No se pudo cambiar la visibilidad de la plantilla');
+      alert(error.message || t('teacher.visibilityError'));
     }
   };
 
   const handleDeleteFolder = async (folderName: string) => {
-    if (!window.confirm(`¿Eliminar la carpeta «${folderName}»? Los Escape Rooms pasarán a «Sin carpeta».`)) return;
+    if (!window.confirm(t('teacher.deleteFolderConfirm', { name: folderName }))) return;
     const affected = rooms.filter((r) => getRoomFolder(r) === folderName);
     for (const rm of affected) {
       const nextTags = (rm.tags || []).filter((t) => !t.startsWith(FOLDER_PREFIX));
@@ -361,25 +364,25 @@ export default function TeacherDashboard() {
         .from('escape_rooms')
         .insert({
           teacher_id: user.id,
-          title: 'Nuevo Escape Room',
+          title: t('teacher.blankRoomTitle'),
           subject: '',
-          description: 'Escape Room creado desde cero.',
+          description: t('teacher.blankRoomDesc'),
           theme_skin: 'mystery',
-          intro_story: 'Bienvenidos. Explorad cada rincón y resolved los enigmas antes de que se agote el tiempo.',
-          victory_story: '¡Enhorabuena! Habéis conseguido escapar.',
+          intro_story: t('teacher.blankIntroStory'),
+          victory_story: t('teacher.blankVictoryStory'),
           author_name: user.name,
           tags: initialTags,
         })
         .select()
         .single();
       if (error || !room) {
-        alert(error?.message || 'Error al crear Escape Room. Comprueba que SQL v1 esté ejecutado en Supabase.');
+        alert(error?.message || t('teacher.createRoomError'));
         return;
       }
       await supabase.from('escape_scenes').insert({
         room_id: room.id,
-        title: 'Habitación 1 · Entrada',
-        narrative_text: 'Observa los objetos de esta sala para empezar.',
+        title: t('teacher.blankSceneTitle'),
+        narrative_text: t('teacher.blankSceneNarrative'),
         is_start: true,
         order_index: 0,
       });
@@ -395,10 +398,10 @@ export default function TeacherDashboard() {
     try {
       const { data, error } = await supabase.rpc('escape_clone_room', {
         p_source_room_id: rm.id,
-        p_author_name: user?.name || 'Docente',
+        p_author_name: user?.name || t('teacher.roleLabel'),
       });
       if (error || !data?.ok) {
-        alert(data?.error || error?.message || 'No se pudo duplicar la plantilla');
+        alert(data?.error || error?.message || t('teacher.duplicateError'));
         return;
       }
       await loadData();
@@ -408,23 +411,23 @@ export default function TeacherDashboard() {
   };
 
   const handleFinishSession = async (session: EscapeSession) => {
-    if (!window.confirm(`¿Finalizar la sala «${session.title}» (PIN ${session.pin_code})?`)) return;
+    if (!window.confirm(t('teacher.finishSessionConfirm', { title: session.title, pin: session.pin_code }))) return;
     const { error } = await supabase
       .from('escape_sessions')
       .update({ status: 'finished', ends_at: new Date().toISOString() })
       .eq('id', session.id);
     if (error) {
-      alert(error.message || 'No se pudo finalizar la sala');
+      alert(error.message || t('teacher.finishSessionError'));
       return;
     }
     setSessions((prev) => prev.map((s) => (s.id === session.id ? { ...s, status: 'finished' } : s)));
   };
 
   const handleDeleteSession = async (session: EscapeSession) => {
-    if (!window.confirm(`¿Eliminar el registro de la sesión «${session.title}»? Se borrarán los resultados de esa sesión.`)) return;
+    if (!window.confirm(t('teacher.deleteSessionConfirm', { title: session.title }))) return;
     const { error } = await supabase.from('escape_sessions').delete().eq('id', session.id);
     if (error) {
-      alert(error.message || 'No se pudo eliminar la sesión');
+      alert(error.message || t('teacher.deleteSessionError'));
       return;
     }
     setSessions((prev) => prev.filter((s) => s.id !== session.id));
@@ -489,7 +492,7 @@ export default function TeacherDashboard() {
         .select()
         .single();
       if (error || !data) {
-        alert(error?.message || 'Error al crear sala');
+        alert(error?.message || t('teacher.createSessionError'));
         return;
       }
       setLaunchingRoom(null);
@@ -508,10 +511,10 @@ export default function TeacherDashboard() {
   const handleCloneCommunity = async (rm: EscapeRoom) => {
     const { data, error } = await supabase.rpc('escape_clone_room', {
       p_source_room_id: rm.id,
-      p_author_name: user?.name || 'Docente',
+      p_author_name: user?.name || t('teacher.roleLabel'),
     });
     if (error || !data?.ok) {
-      alert(data?.error || error?.message || 'No se pudo clonar');
+      alert(data?.error || error?.message || t('teacher.cloneError'));
       return;
     }
     setTab('mine');
@@ -520,7 +523,7 @@ export default function TeacherDashboard() {
   };
 
   const handleDeleteRoom = async (room: EscapeRoom) => {
-    if (!window.confirm(`¿Eliminar definitivamente «${room.title}»?`)) return;
+    if (!window.confirm(t('teacher.deleteRoomConfirm', { title: room.title }))) return;
     await supabase.from('escape_rooms').delete().eq('id', room.id);
     loadData();
   };
@@ -528,7 +531,7 @@ export default function TeacherDashboard() {
   if (isLoading) {
     return (
       <div className="min-h-screen mosaic-geometric-bg flex items-center justify-center text-slate-600 dark:text-slate-300 text-sm font-medium">
-        Comprobando sesión docente...
+        {t('teacher.checkingSession')}
       </div>
     );
   }
@@ -545,10 +548,13 @@ export default function TeacherDashboard() {
           }}
           className="magrana-card max-w-md w-full rounded-3xl p-7 space-y-4 shadow-xl"
         >
+          <div className="flex justify-end">
+            <LanguageSelector compact />
+          </div>
           <div className="text-center space-y-1.5">
             <img src="/logo_new.jpg" alt="Magrana" className="w-12 h-12 rounded-xl mx-auto border border-[#D9CEC3] dark:border-slate-700" />
-            <h1 className="text-xl font-extrabold text-slate-900 dark:text-white">Magrana Escape · Docentes</h1>
-            <p className="text-xs text-slate-600 dark:text-slate-300">Inicia sesión con tu cuenta de Magrana EDU</p>
+            <h1 className="text-xl font-extrabold text-slate-900 dark:text-white">{t('teacher.loginTitle')}</h1>
+            <p className="text-xs text-slate-600 dark:text-slate-300">{t('teacher.loginSubtitle')}</p>
           </div>
           {loginErr && (
             <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-200 text-xs font-bold">
@@ -560,7 +566,7 @@ export default function TeacherDashboard() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="Correo docente"
+            placeholder={t('teacher.emailPlaceholder')}
             className="magrana-input w-full px-3.5 py-2.5 rounded-xl text-sm"
           />
           <input
@@ -568,18 +574,18 @@ export default function TeacherDashboard() {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="Contraseña"
+            placeholder={t('teacher.passwordPlaceholder')}
             className="magrana-input w-full px-3.5 py-2.5 rounded-xl text-sm"
           />
           <button
             type="submit"
             className="w-full py-3 rounded-2xl bg-[#78350F] hover:bg-[#5C280B] text-white font-bold text-sm cursor-pointer transition shadow-sm"
           >
-            Entrar al Panel Docente
+            {t('teacher.enterPanelBtn')}
           </button>
           <div className="text-center">
             <Link to="/" className="text-xs text-slate-500 dark:text-slate-400 hover:text-[#78350F] dark:hover:text-amber-300">
-              ← Volver a inicio
+              {t('teacher.backHome')}
             </Link>
           </div>
         </form>
@@ -620,7 +626,7 @@ export default function TeacherDashboard() {
           className="w-full px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-[#78350F] to-[#92400E] hover:from-[#92400E] hover:to-[#B45309] text-white text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer shadow-sm transition"
         >
           <Sparkles className="w-4 h-4 text-amber-300" />
-          <span>Crear con IA</span>
+          <span>{t('teacher.createWithAi')}</span>
         </button>
         <button
           type="button"
@@ -632,7 +638,7 @@ export default function TeacherDashboard() {
           className="w-full px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-stone-100 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>{creatingBlank ? 'Creando...' : 'Nuevo desde cero'}</span>
+          <span>{creatingBlank ? t('teacher.creatingBlank') : t('teacher.newFromScratch')}</span>
         </button>
       </div>
 
@@ -640,7 +646,7 @@ export default function TeacherDashboard() {
       <nav className="flex-1 overflow-y-auto p-3 space-y-6">
         <div className="space-y-1">
           <div className="px-2.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-stone-400">
-            Espacio docente
+            {t('teacher.navSectionSpace')}
           </div>
 
           <button
@@ -655,7 +661,7 @@ export default function TeacherDashboard() {
           >
             <span className="inline-flex items-center gap-2.5">
               <KeyRound className="w-4 h-4" />
-              <span>Mis Escape Rooms</span>
+              <span>{t('teacher.navMine')}</span>
             </span>
             <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-black/30">{rooms.length}</span>
           </button>
@@ -672,11 +678,11 @@ export default function TeacherDashboard() {
           >
             <span className="inline-flex items-center gap-2.5">
               <Radio className="w-4 h-4" />
-              <span>Salas y Sesiones</span>
+              <span>{t('teacher.navSessions')}</span>
             </span>
             {liveSessions.length > 0 ? (
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-black animate-pulse">
-                {liveSessions.length} LIVE
+                {t('teacher.liveBadge', { count: liveSessions.length })}
               </span>
             ) : (
               <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-black/30">{sessions.length}</span>
@@ -695,7 +701,7 @@ export default function TeacherDashboard() {
           >
             <span className="inline-flex items-center gap-2.5">
               <ClipboardCheck className="w-4 h-4" />
-              <span>Evaluación</span>
+              <span>{t('teacher.navEvaluation')}</span>
             </span>
           </button>
 
@@ -711,7 +717,7 @@ export default function TeacherDashboard() {
           >
             <span className="inline-flex items-center gap-2.5">
               <Globe className="w-4 h-4" />
-              <span>Comunidad</span>
+              <span>{t('teacher.navCommunity')}</span>
             </span>
           </button>
         </div>
@@ -719,21 +725,21 @@ export default function TeacherDashboard() {
         {/* Recursos interactivos */}
         <div className="space-y-1 pt-3 border-t border-white/10">
           <div className="px-2.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-stone-400">
-            Herramientas
+            {t('teacher.navSectionTools')}
           </div>
           <Link
             to="/minigames"
             className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-stone-300 hover:bg-white/10 flex items-center gap-2.5 transition"
           >
             <span>🕹️</span>
-            <span>Minijuegos Arcade</span>
+            <span>{t('teacher.navMinigames')}</span>
           </Link>
           <Link
             to="/demo"
             className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-stone-300 hover:bg-white/10 flex items-center gap-2.5 transition"
           >
             <Gamepad2 className="w-4 h-4 text-amber-400" />
-            <span>Demo Interactiva</span>
+            <span>{t('teacher.navDemo')}</span>
           </Link>
         </div>
       </nav>
@@ -742,13 +748,13 @@ export default function TeacherDashboard() {
       <div className="p-3 border-t border-white/10 flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="text-xs font-bold text-white truncate">{user.name}</div>
-          <div className="text-[10px] text-stone-400">Docente</div>
+          <div className="text-[10px] text-stone-400">{t('teacher.roleLabel')}</div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={logout}
-            title="Cerrar sesión"
+            title={t('teacher.logoutTitle')}
             className="p-1.5 rounded-lg bg-white/10 hover:bg-rose-500/25 text-stone-300 hover:text-rose-200 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
@@ -761,22 +767,22 @@ export default function TeacherDashboard() {
   const pageMeta =
     tab === 'sessions'
       ? {
-          title: 'Salas y Sesiones',
-          subtitle: 'Gestiona tus salas en vivo, copia códigos PIN al instante y revisa sesiones anteriores.',
+          title: t('teacher.pageSessionsTitle'),
+          subtitle: t('teacher.pageSessionsSubtitle'),
         }
       : tab === 'evaluation'
       ? {
-          title: 'Evaluación del Alumnado',
-          subtitle: 'Consulta tiempos, pistas utilizadas, puntuaciones y exporta resultados.',
+          title: t('teacher.pageEvalTitle'),
+          subtitle: t('teacher.pageEvalSubtitle'),
         }
       : tab === 'community'
       ? {
-          title: 'Comunidad de Escape Rooms',
-          subtitle: 'Prueba plantillas creadas por otros docentes y clónalas en tu espacio con un clic.',
+          title: t('teacher.pageCommunityTitle'),
+          subtitle: t('teacher.pageCommunitySubtitle'),
         }
       : {
-          title: 'Mis Escape Rooms',
-          subtitle: 'Crea, organiza y lanza tus experiencias inmersivas de aula.',
+          title: t('teacher.pageMineTitle'),
+          subtitle: t('teacher.pageMineSubtitle'),
         };
 
   return (
@@ -818,26 +824,29 @@ export default function TeacherDashboard() {
               </div>
             </div>
 
-            {tab === 'mine' && (
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleCreateFolder}
-                  className="hidden sm:inline-flex px-3 py-1.5 rounded-xl border border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold items-center gap-1.5 cursor-pointer"
-                >
-                  <FolderPlus className="w-3.5 h-3.5" />
-                  <span>Nueva carpeta</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowAiModal(true)}
-                  className="lg:hidden px-3.5 py-1.5 rounded-xl bg-[#78350F] hover:bg-[#5C280B] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Crear con IA</span>
-                </button>
-              </div>
-            )}
+            <div className="flex items-center gap-2 shrink-0">
+              <LanguageSelector compact />
+              {tab === 'mine' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleCreateFolder}
+                    className="hidden sm:inline-flex px-3 py-1.5 rounded-xl border border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold items-center gap-1.5 cursor-pointer"
+                  >
+                    <FolderPlus className="w-3.5 h-3.5" />
+                    <span>{t('teacher.newFolder')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAiModal(true)}
+                    className="lg:hidden px-3.5 py-1.5 rounded-xl bg-[#78350F] hover:bg-[#5C280B] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>{t('teacher.createWithAi')}</span>
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         </header>
 
@@ -853,8 +862,8 @@ export default function TeacherDashboard() {
                       <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
                       <h2 className="text-xs font-extrabold uppercase tracking-wider text-emerald-200">
                         {liveSessions.length === 1
-                          ? 'Tienes 1 sala activa ahora mismo'
-                          : `Tienes ${liveSessions.length} salas activas ahora mismo`}
+                          ? t('teacher.activeRoomsOne')
+                          : t('teacher.activeRoomsMany', { count: liveSessions.length })}
                       </h2>
                     </div>
                     <button
@@ -862,7 +871,7 @@ export default function TeacherDashboard() {
                       onClick={() => setTab('sessions')}
                       className="text-[11px] font-bold text-emerald-200 hover:text-white underline cursor-pointer"
                     >
-                      Gestionar todas →
+                      {t('teacher.manageAll')}
                     </button>
                   </div>
 
@@ -888,7 +897,11 @@ export default function TeacherDashboard() {
                                     : 'bg-emerald-500/30 text-emerald-200'
                                 }`}
                               >
-                                {s.status === 'waiting' ? 'En espera' : s.status === 'paused' ? 'Pausa' : 'En vivo'}
+                                {s.status === 'waiting'
+                                  ? t('teacher.statusWaiting')
+                                  : s.status === 'paused'
+                                  ? t('teacher.statusPaused')
+                                  : t('teacher.statusLive')}
                               </span>
                             </div>
                             <div className="text-xs font-bold text-white truncate mt-0.5">{s.title}</div>
@@ -899,7 +912,7 @@ export default function TeacherDashboard() {
                               type="button"
                               onClick={() => flashCopy(`pin-${s.id}`, s.pin_code)}
                               className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs cursor-pointer transition"
-                              title="Copiar PIN"
+                              title={t('teacher.copyPinTitle')}
                             >
                               {copiedKey === `pin-${s.id}` ? (
                                 <Check className="w-3.5 h-3.5 text-emerald-300" />
@@ -911,7 +924,7 @@ export default function TeacherDashboard() {
                               type="button"
                               onClick={() => flashCopy(`url-${s.id}`, studentUrl)}
                               className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs cursor-pointer transition"
-                              title="Copiar enlace de acceso para alumnos"
+                              title={t('teacher.copyLinkTitle')}
                             >
                               {copiedKey === `url-${s.id}` ? (
                                 <Check className="w-3.5 h-3.5 text-emerald-300" />
@@ -923,7 +936,7 @@ export default function TeacherDashboard() {
                               to={`/session/${s.id}`}
                               className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs inline-flex items-center gap-1 transition"
                             >
-                              <span>Sala de Mando</span>
+                              <span>{t('teacher.controlRoomBtn')}</span>
                               <ExternalLink className="w-3 h-3" />
                             </Link>
                           </div>
@@ -938,13 +951,13 @@ export default function TeacherDashboard() {
               <section className="grid grid-cols-3 gap-3">
                 <div className="magrana-card rounded-2xl px-4 py-3 flex items-center justify-between gap-2">
                   <div>
-                    <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Plantillas</div>
+                    <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{t('teacher.statTemplates')}</div>
                     <div className="text-xl font-black text-slate-900 dark:text-white leading-tight mt-0.5">
                       {rooms.length}
                     </div>
                   </div>
                   <span className="hidden sm:inline-flex text-[10px] font-bold px-2 py-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
-                    {publicRoomsCount} públicas
+                    {t('teacher.statPublicCount', { count: publicRoomsCount })}
                   </span>
                 </div>
 
@@ -954,7 +967,7 @@ export default function TeacherDashboard() {
                   className="magrana-card rounded-2xl px-4 py-3 flex items-center justify-between gap-2 text-left hover:border-emerald-500/50 transition cursor-pointer"
                 >
                   <div>
-                    <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Salas activas</div>
+                    <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{t('teacher.statActiveRooms')}</div>
                     <div className="text-xl font-black text-emerald-700 dark:text-emerald-400 leading-tight mt-0.5">
                       {liveSessions.length}
                     </div>
@@ -968,7 +981,7 @@ export default function TeacherDashboard() {
                   className="magrana-card rounded-2xl px-4 py-3 flex items-center justify-between gap-2 text-left hover:border-amber-500/50 transition cursor-pointer"
                 >
                   <div>
-                    <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Sesiones totales</div>
+                    <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{t('teacher.statTotalSessions')}</div>
                     <div className="text-xl font-black text-slate-900 dark:text-white leading-tight mt-0.5">
                       {sessions.length}
                     </div>
@@ -990,7 +1003,7 @@ export default function TeacherDashboard() {
                     }`}
                   >
                     <FolderOpen className="w-3.5 h-3.5" />
-                    <span>Todos ({rooms.length})</span>
+                    <span>{t('teacher.allRoomsFilter', { count: rooms.length })}</span>
                   </button>
 
                   {rooms.some((r) => !getRoomFolder(r)) && allFolders.length > 0 && (
@@ -1004,7 +1017,7 @@ export default function TeacherDashboard() {
                       }`}
                     >
                       <Folder className="w-3.5 h-3.5 opacity-70" />
-                      <span>Sin carpeta ({rooms.filter((r) => !getRoomFolder(r)).length})</span>
+                      <span>{t('teacher.noFolderFilter', { count: rooms.filter((r) => !getRoomFolder(r)).length })}</span>
                     </button>
                   )}
 
@@ -1033,7 +1046,7 @@ export default function TeacherDashboard() {
                         <button
                           type="button"
                           onClick={() => handleDeleteFolder(folder)}
-                          title="Eliminar carpeta"
+                          title={t('teacher.deleteFolderTitle')}
                           className="pr-2.5 pl-0.5 py-1.5 opacity-60 hover:opacity-100 cursor-pointer"
                         >
                           <X className="w-3 h-3" />
@@ -1048,7 +1061,7 @@ export default function TeacherDashboard() {
                     className="sm:hidden px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border border-dashed border-[#D9CEC3] dark:border-slate-600 text-slate-600 dark:text-slate-300 inline-flex items-center gap-1 cursor-pointer"
                   >
                     <FolderPlus className="w-3.5 h-3.5" />
-                    <span>Carpeta</span>
+                    <span>{t('teacher.folderShort')}</span>
                   </button>
                 </div>
 
@@ -1058,7 +1071,7 @@ export default function TeacherDashboard() {
                     type="text"
                     value={roomSearch}
                     onChange={(e) => setRoomSearch(e.target.value)}
-                    placeholder="Buscar por título o asignatura..."
+                    placeholder={t('teacher.searchRoomsPlaceholder')}
                     className="magrana-input w-full pl-9 pr-8 py-2 rounded-xl text-xs font-medium"
                   />
                   {roomSearch && (
@@ -1076,20 +1089,22 @@ export default function TeacherDashboard() {
               {/* Grid de Escape Rooms */}
               {loadingRooms ? (
                 <div className="text-center py-16 text-xs text-slate-500 dark:text-slate-400">
-                  Cargando tus Escape Rooms...
+                  {t('teacher.loadingRooms')}
                 </div>
               ) : filteredRooms.length === 0 ? (
                 <div className="magrana-card rounded-3xl border-dashed p-12 text-center space-y-4">
                   <div className="text-5xl">🔐</div>
                   <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
                     {rooms.length === 0
-                      ? 'Aún no has creado ningún Escape Room'
+                      ? t('teacher.emptyNoRooms')
                       : roomSearch
-                      ? 'No hay Escape Rooms que coincidan con tu búsqueda'
-                      : 'No hay Escape Rooms en esta carpeta'}
+                      ? t('teacher.emptyNoSearchMatch')
+                      : t('teacher.emptyNoFolderRooms')}
                   </h2>
                   <p className="text-xs text-slate-600 dark:text-slate-300 max-w-md mx-auto">
-                    Pulsa <strong>«Crear con IA»</strong>, pega tus apuntes y tu temática, y en minutos tendrás salas, oscuridad con linterna, minijuegos y enigmas listos para clase.
+                    {t('teacher.emptyHintBefore')}
+                    <strong>{t('teacher.emptyHintStrong')}</strong>
+                    {t('teacher.emptyHintAfter')}
                   </p>
                   <div className="flex justify-center gap-2 flex-wrap">
                     <button
@@ -1098,14 +1113,14 @@ export default function TeacherDashboard() {
                       className="px-5 py-2.5 rounded-xl bg-[#78350F] hover:bg-[#5C280B] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
                     >
                       <Sparkles className="w-4 h-4" />
-                      <span>Crear con IA</span>
+                      <span>{t('teacher.createWithAi')}</span>
                     </button>
                     <Link
                       to="/demo"
                       className="px-4 py-2.5 rounded-xl border border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-slate-800 dark:text-white text-xs font-bold inline-flex items-center gap-1.5"
                     >
                       <Gamepad2 className="w-4 h-4" />
-                      <span>Ver Demo</span>
+                      <span>{t('teacher.viewDemoBtn')}</span>
                     </Link>
                   </div>
                 </div>
@@ -1160,12 +1175,12 @@ export default function TeacherDashboard() {
                             }`}
                             title={
                               rm.is_public
-                                ? 'Plantilla pública en la Comunidad (nunca tus salas lanzadas). Pulsa para hacer privada.'
-                                : 'Plantilla privada. Pulsa para compartirla en la Comunidad.'
+                                ? t('teacher.publicTooltip')
+                                : t('teacher.privateTooltip')
                             }
                           >
                             {rm.is_public ? <Globe className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
-                            <span>{rm.is_public ? 'Pública' : 'Privada'}</span>
+                            <span>{rm.is_public ? t('teacher.publicLabel') : t('teacher.privateLabel')}</span>
                           </button>
 
                           {/* Bottom-left: Meta rápida (escenas + tiempo + modalidad) */}
@@ -1173,7 +1188,7 @@ export default function TeacherDashboard() {
                             <div className="flex items-center gap-2">
                               <span className="inline-flex items-center gap-1 bg-black/50 backdrop-blur-xs px-2 py-0.5 rounded-full">
                                 <Layers className="w-3 h-3 text-amber-300" />
-                                {sceneCount} {sceneCount === 1 ? 'escena' : 'escenas'}
+                                {sceneCount} {sceneCount === 1 ? t('teacher.sceneSingular') : t('teacher.scenePlural')}
                               </span>
                               <span className="inline-flex items-center gap-1 bg-black/50 backdrop-blur-xs px-2 py-0.5 rounded-full">
                                 <Clock className="w-3 h-3 text-amber-300" />
@@ -1181,7 +1196,11 @@ export default function TeacherDashboard() {
                               </span>
                             </div>
                             <span className="bg-black/50 backdrop-blur-xs px-2 py-0.5 rounded-full">
-                              {evalStyle === 'graded' ? '📊 Evaluado' : evalStyle === 'formative' ? '🎯 Formativo' : '📝 Manual'}
+                              {evalStyle === 'graded'
+                                ? t('teacher.evalGraded')
+                                : evalStyle === 'formative'
+                                ? t('teacher.evalFormative')
+                                : t('teacher.evalManual')}
                             </span>
                           </div>
                         </div>
@@ -1201,7 +1220,7 @@ export default function TeacherDashboard() {
                               </div>
                             )}
                             <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed min-h-[34px]">
-                              {rm.description || 'Sin descripción añadida.'}
+                              {rm.description || t('teacher.noDescription')}
                             </p>
                           </div>
 
@@ -1219,14 +1238,14 @@ export default function TeacherDashboard() {
                                 className="py-2 px-3 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition"
                               >
                                 <Rocket className="w-3.5 h-3.5" />
-                                <span>Lanzar sala</span>
+                                <span>{t('teacher.launchRoomBtn')}</span>
                               </button>
                               <Link
                                 to={`/editor/${rm.id}`}
                                 className="py-2 px-3 rounded-xl bg-[#78350F]/10 hover:bg-[#78350F]/20 text-[#78350F] dark:bg-amber-500/20 dark:hover:bg-amber-500/30 dark:text-amber-300 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
-                                <span>Editar</span>
+                                <span>{t('teacher.editBtn')}</span>
                               </Link>
                             </div>
 
@@ -1235,10 +1254,10 @@ export default function TeacherDashboard() {
                               <select
                                 value={curFolder}
                                 onChange={(e) => handleMoveRoomToFolder(rm, e.target.value)}
-                                aria-label="Mover a carpeta"
+                                aria-label={t('teacher.moveToFolderAria')}
                                 className="magrana-input text-[11px] font-semibold px-2 py-1 rounded-lg max-w-[130px] truncate"
                               >
-                                <option value="">📁 Sin carpeta</option>
+                                <option value="">{t('teacher.noFolderOption')}</option>
                                 {allFolders.map((f) => (
                                   <option key={f} value={f}>
                                     📁 {f}
@@ -1250,7 +1269,7 @@ export default function TeacherDashboard() {
                                 <Link
                                   to={`/preview/${rm.id}`}
                                   className="p-1.5 rounded-lg border border-[#D9CEC3] dark:border-slate-700 bg-[#EBE3DA]/50 dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition"
-                                  title="Probar como alumno"
+                                  title={t('teacher.previewAsStudentTitle')}
                                 >
                                   <Gamepad2 className="w-3.5 h-3.5" />
                                 </Link>
@@ -1261,7 +1280,7 @@ export default function TeacherDashboard() {
                                     setTab('evaluation');
                                   }}
                                   className="p-1.5 rounded-lg border border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-[#78350F] dark:text-amber-400 cursor-pointer transition"
-                                  title="Ver evaluaciones de este Escape Room"
+                                  title={t('teacher.viewEvaluationsTitle')}
                                 >
                                   <ClipboardCheck className="w-3.5 h-3.5" />
                                 </button>
@@ -1270,7 +1289,7 @@ export default function TeacherDashboard() {
                                   disabled={duplicatingId === rm.id}
                                   onClick={() => handleDuplicateRoom(rm)}
                                   className="p-1.5 rounded-lg border border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer transition disabled:opacity-40"
-                                  title="Duplicar plantilla"
+                                  title={t('teacher.duplicateTitle')}
                                 >
                                   <CopyPlus className="w-3.5 h-3.5" />
                                 </button>
@@ -1278,7 +1297,7 @@ export default function TeacherDashboard() {
                                   type="button"
                                   onClick={() => handleDeleteRoom(rm)}
                                   className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 cursor-pointer transition"
-                                  title="Eliminar plantilla"
+                                  title={t('teacher.deleteTitle')}
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -1302,24 +1321,26 @@ export default function TeacherDashboard() {
                 <div className="flex items-center justify-between">
                   <h2 className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-2">
                     <Radio className="w-4 h-4" />
-                    <span>En vivo y en espera ({liveSessions.length})</span>
+                    <span>{t('teacher.liveAndWaitingTitle', { count: liveSessions.length })}</span>
                   </h2>
                 </div>
 
                 {liveSessions.length === 0 ? (
                   <div className="magrana-card rounded-2xl border-dashed p-8 text-center space-y-2">
                     <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
-                      No tienes ninguna sala activa en este momento
+                      {t('teacher.noActiveRoomsTitle')}
                     </p>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Ve a «Mis Escape Rooms» y pulsa <strong>Lanzar sala</strong> en cualquier plantilla para generar un PIN.
+                      {t('teacher.noActiveRoomsDescBefore')}
+                      <strong>{t('teacher.noActiveRoomsDescStrong')}</strong>
+                      {t('teacher.noActiveRoomsDescAfter')}
                     </p>
                     <button
                       type="button"
                       onClick={() => setTab('mine')}
                       className="mt-2 px-4 py-2 rounded-xl bg-[#78350F] hover:bg-[#5C280B] text-white text-xs font-bold cursor-pointer"
                     >
-                      Ir a Mis Escape Rooms
+                      {t('teacher.goToMyRoomsBtn')}
                     </button>
                   </div>
                 ) : (
@@ -1343,10 +1364,14 @@ export default function TeacherDashboard() {
                                       : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                                   }`}
                                 >
-                                  {s.status === 'waiting' ? '🕒 En espera' : s.status === 'paused' ? '⏸️ En pausa' : '🟢 En vivo'}
+                                  {s.status === 'waiting'
+                                    ? t('teacher.statusWaitingBadge')
+                                    : s.status === 'paused'
+                                    ? t('teacher.statusPausedBadge')
+                                    : t('teacher.statusLiveBadge')}
                                 </span>
                                 <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                                  {formatDateShort(s.created_at)}
+                                  {formatDateShort(s.created_at, locale)}
                                 </span>
                               </div>
                               <h3 className="text-base font-extrabold text-slate-900 dark:text-white mt-1.5 truncate">
@@ -1374,12 +1399,12 @@ export default function TeacherDashboard() {
                                 {copiedKey === `sess-pin-${s.id}` ? (
                                   <>
                                     <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                    <span>PIN copiado</span>
+                                    <span>{t('teacher.pinCopied')}</span>
                                   </>
                                 ) : (
                                   <>
                                     <Copy className="w-3.5 h-3.5" />
-                                    <span>Copiar PIN</span>
+                                    <span>{t('teacher.copyPinBtn')}</span>
                                   </>
                                 )}
                               </button>
@@ -1391,12 +1416,12 @@ export default function TeacherDashboard() {
                                 {copiedKey === `sess-url-${s.id}` ? (
                                   <>
                                     <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                    <span>Enlace copiado</span>
+                                    <span>{t('teacher.linkCopied')}</span>
                                   </>
                                 ) : (
                                   <>
                                     <Link2 className="w-3.5 h-3.5" />
-                                    <span>Enlace</span>
+                                    <span>{t('teacher.linkBtn')}</span>
                                   </>
                                 )}
                               </button>
@@ -1407,16 +1432,16 @@ export default function TeacherDashboard() {
                                 type="button"
                                 onClick={() => handleFinishSession(s)}
                                 className="px-2.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-                                title="Finalizar esta sala"
+                                title={t('teacher.finishRoomTitle')}
                               >
                                 <Square className="w-3 h-3 fill-current" />
-                                <span>Finalizar</span>
+                                <span>{t('teacher.finishBtn')}</span>
                               </button>
                               <Link
                                 to={`/session/${s.id}`}
                                 className="px-3.5 py-1.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-extrabold inline-flex items-center gap-1 shadow-xs"
                               >
-                                <span>Sala de Mando</span>
+                                <span>{t('teacher.controlRoomBtn')}</span>
                                 <ExternalLink className="w-3.5 h-3.5" />
                               </Link>
                             </div>
@@ -1431,12 +1456,12 @@ export default function TeacherDashboard() {
               {/* Historial de finalizadas */}
               <section className="space-y-3">
                 <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Historial de sesiones finalizadas ({finishedSessions.length})
+                  {t('teacher.finishedHistoryTitle', { count: finishedSessions.length })}
                 </h2>
 
                 {finishedSessions.length === 0 ? (
                   <div className="magrana-card rounded-2xl p-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                    Todavía no hay sesiones finalizadas.
+                    {t('teacher.noFinishedSessions')}
                   </div>
                 ) : (
                   <div className="magrana-card rounded-2xl divide-y divide-[#D9CEC3]/70 dark:divide-slate-800 overflow-hidden">
@@ -1452,7 +1477,7 @@ export default function TeacherDashboard() {
                           <div className="min-w-0">
                             <div className="text-sm font-bold text-slate-900 dark:text-white truncate">{s.title}</div>
                             <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                              {formatDateShort(s.created_at)}
+                              {formatDateShort(s.created_at, locale)}
                             </div>
                           </div>
                         </div>
@@ -1467,19 +1492,19 @@ export default function TeacherDashboard() {
                             className="px-3 py-1.5 rounded-xl border border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                           >
                             <ClipboardCheck className="w-3.5 h-3.5 text-[#78350F] dark:text-amber-400" />
-                            <span>Evaluación</span>
+                            <span>{t('teacher.navEvaluation')}</span>
                           </button>
                           <Link
                             to={`/session/${s.id}`}
                             className="px-3 py-1.5 rounded-xl bg-[#78350F]/10 hover:bg-[#78350F]/20 text-[#78350F] dark:bg-amber-500/20 dark:text-amber-300 text-xs font-bold"
                           >
-                            Ver sala
+                            {t('teacher.viewRoomBtn')}
                           </Link>
                           <button
                             type="button"
                             onClick={() => handleDeleteSession(s)}
                             className="p-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 cursor-pointer"
-                            title="Eliminar sesión del historial"
+                            title={t('teacher.deleteSessionHistoryTitle')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1517,7 +1542,7 @@ export default function TeacherDashboard() {
                         : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-[#D9CEC3] dark:border-slate-700'
                     }`}
                   >
-                    Todas ({communityRooms.length})
+                    {t('teacher.communityAllFilter', { count: communityRooms.length })}
                   </button>
                   {(Object.keys(THEME_SKINS) as ThemeSkin[])
                     .filter((k) => k !== 'custom')
@@ -1546,7 +1571,7 @@ export default function TeacherDashboard() {
                     type="text"
                     value={communitySearch}
                     onChange={(e) => setCommunitySearch(e.target.value)}
-                    placeholder="Buscar en la comunidad..."
+                    placeholder={t('teacher.communitySearchPlaceholder')}
                     className="magrana-input w-full pl-9 pr-8 py-2 rounded-xl text-xs font-medium"
                   />
                   {communitySearch && (
@@ -1563,11 +1588,11 @@ export default function TeacherDashboard() {
 
               {loadingCommunity ? (
                 <div className="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
-                  Cargando Escape Rooms de la Comunidad...
+                  {t('teacher.loadingCommunity')}
                 </div>
               ) : filteredCommunityRooms.length === 0 ? (
                 <div className="magrana-card rounded-2xl border-dashed py-12 text-center text-xs text-slate-500 dark:text-slate-400">
-                  No se encontraron Escape Rooms públicos para este filtro.
+                  {t('teacher.noCommunityRooms')}
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
@@ -1619,7 +1644,8 @@ export default function TeacherDashboard() {
                               {rm.description}
                             </p>
                             <div className="text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
-                              Por <strong className="text-slate-700 dark:text-slate-200">{rm.author_name || 'Docente'}</strong>
+                              {t('teacher.byAuthor')}
+                              <strong className="text-slate-700 dark:text-slate-200">{rm.author_name || t('teacher.roleLabel')}</strong>
                             </div>
                           </div>
 
@@ -1629,7 +1655,7 @@ export default function TeacherDashboard() {
                               className="py-2 px-3 rounded-xl border border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#EBE3DA] dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition"
                             >
                               <Gamepad2 className="w-3.5 h-3.5" />
-                              <span>Probar</span>
+                              <span>{t('teacher.tryBtn')}</span>
                             </Link>
                             <button
                               type="button"
@@ -1637,7 +1663,7 @@ export default function TeacherDashboard() {
                               className="py-2 px-3 rounded-xl bg-[#78350F] hover:bg-[#5C280B] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition"
                             >
                               <Download className="w-3.5 h-3.5" />
-                              <span>Clonar</span>
+                              <span>{t('teacher.cloneBtn')}</span>
                             </button>
                           </div>
                         </div>
@@ -1665,7 +1691,7 @@ export default function TeacherDashboard() {
             <div className="flex items-center justify-between">
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
                 <Rocket className="w-4 h-4 text-[#15803D] dark:text-emerald-400" />
-                <span>Crear sala · «{launchingRoom.title}»</span>
+                <span>{t('teacher.launchModalTitle', { title: launchingRoom.title })}</span>
               </h3>
               <button
                 type="button"
@@ -1678,24 +1704,24 @@ export default function TeacherDashboard() {
 
             <div className="space-y-3 text-xs">
               <label className="block space-y-1 font-bold text-slate-700 dark:text-slate-300">
-                <span>Nombre de la sala (opcional)</span>
+                <span>{t('teacher.launchRoomNameLabel')}</span>
                 <input
                   type="text"
                   value={launchTitle}
                   onChange={(e) => setLaunchTitle(e.target.value)}
-                  placeholder={`Ej. ${launchingRoom.title} · 1º A`}
+                  placeholder={t('teacher.launchRoomNamePlaceholder', { title: launchingRoom.title })}
                   className="magrana-input w-full px-3 py-2 rounded-xl"
                 />
               </label>
 
               <label className="block space-y-1 font-bold text-slate-700 dark:text-slate-300">
-                <span>Vincular clase de Magrana Control (recomendado)</span>
+                <span>{t('teacher.launchClassLabel')}</span>
                 <select
                   value={launchClassId}
                   onChange={(e) => setLaunchClassId(e.target.value)}
                   className="magrana-input w-full px-3 py-2 rounded-xl"
                 >
-                  <option value="">Sin vincular (acceso libre por PIN)</option>
+                  <option value="">{t('teacher.launchClassFreeOption')}</option>
                   {controlClasses.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -1705,13 +1731,13 @@ export default function TeacherDashboard() {
               </label>
 
               <label className="block space-y-1 font-bold text-slate-700 dark:text-slate-300">
-                <span>Recompensar monedas en Magrana Edukard (opcional)</span>
+                <span>{t('teacher.launchEdukardLabel')}</span>
                 <select
                   value={launchEdukardId}
                   onChange={(e) => setLaunchEdukardId(e.target.value)}
                   className="magrana-input w-full px-3 py-2 rounded-xl"
                 >
-                  <option value="">Sin vincular a Edukard</option>
+                  <option value="">{t('teacher.launchEdukardNoneOption')}</option>
                   {edukardRooms.map((r) => (
                     <option key={r.id} value={r.id}>
                       🃏 {r.title}
@@ -1727,7 +1753,7 @@ export default function TeacherDashboard() {
                 disabled={launching}
                 className="w-full py-3 rounded-2xl bg-[#15803D] hover:bg-[#166534] disabled:opacity-40 text-white font-bold text-sm cursor-pointer shadow-sm"
               >
-                {launching ? 'Creando sesión...' : '🚀 Lanzar ahora (en vivo) →'}
+                {launching ? t('teacher.launchingBtn') : t('teacher.launchNowBtn')}
               </button>
               <button
                 type="button"
@@ -1735,10 +1761,12 @@ export default function TeacherDashboard() {
                 onClick={() => void createSessionWithStatus('waiting')}
                 className="w-full py-2.5 rounded-2xl border border-[#78350F]/35 dark:border-amber-400/40 bg-[#78350F]/10 hover:bg-[#78350F]/20 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 disabled:opacity-40 text-[#78350F] dark:text-amber-300 font-bold text-xs cursor-pointer"
               >
-                🕒 Preparar PIN (en espera, sin iniciar todavía)
+                {t('teacher.preparePinBtn')}
               </button>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">
-                Con «Preparar PIN» obtienes ya el código y enlace para compartirlos; el reloj no arrancará hasta que pulses <strong>Iniciar</strong> en la Sala de Mando.
+                {t('teacher.preparePinHintBefore')}
+                <strong>{t('teacher.preparePinHintStrong')}</strong>
+                {t('teacher.preparePinHintAfter')}
               </p>
             </div>
           </form>
