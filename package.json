@@ -10,7 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@magrana/ui": "github:Mirculinox/LibreriaMagrana",
+    "@magrana/ui": "https://codeload.github.com/Mirculinox/LibreriaMagrana/tar.gz/351822e2a8d82793f694a4135b3c94bc5055d4b2",
     "@supabase/supabase-js": "^2.49.4",
     "canvas-confetti": "^1.9.4",
     "lucide-react": "^0.475.0",
