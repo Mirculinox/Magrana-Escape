@@ -20,6 +20,7 @@ import {
   Lock,
   LogOut,
   Menu,
+  Play,
   Plus,
   Radio,
   Rocket,
@@ -421,6 +422,18 @@ export default function TeacherDashboard() {
       return;
     }
     setSessions((prev) => prev.map((s) => (s.id === session.id ? { ...s, status: 'finished' } : s)));
+  };
+
+  const handleReactivateSession = async (session: EscapeSession) => {
+    const { error } = await supabase
+      .from('escape_sessions')
+      .update({ status: 'active' })
+      .eq('id', session.id);
+    if (error) {
+      alert(error.message || 'No se pudo reactivar la sala.');
+      return;
+    }
+    setSessions((prev) => prev.map((s) => (s.id === session.id ? { ...s, status: 'active' } : s)));
   };
 
   const handleDeleteSession = async (session: EscapeSession) => {
@@ -1483,6 +1496,15 @@ export default function TeacherDashboard() {
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleReactivateSession(s)}
+                            className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                            title="Reactivar esta sala para que puedan entrar alumnos pendientes"
+                          >
+                            <Play className="w-3.5 h-3.5" />
+                            <span>Reactivar</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => {

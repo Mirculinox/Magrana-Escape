@@ -144,9 +144,9 @@ export default function LiveControlRoom() {
     return () => clearInterval(poll);
   }, [sessionId, session?.status, refreshLiveState]);
 
-  // Realtime sync on escape_runs and escape_sessions (0 ms Vercel Fluid CPU)
+  // Realtime sync on escape_runs and escape_sessions (se apaga automáticamente cuando la sala está finalizada)
   useEffect(() => {
-    if (!sessionId) return;
+    if (!sessionId || !session || session.status === 'finished') return;
     const ch = supabase
       .channel(`control-room-${sessionId}`)
       .on(
@@ -181,7 +181,7 @@ export default function LiveControlRoom() {
       clearInterval(tick);
       supabase.removeChannel(ch);
     };
-  }, [sessionId]);
+  }, [sessionId, session?.status]);
 
   const sessionElapsedSeconds = useMemo(() => {
     if (!session?.started_at || session.status === 'waiting') return 0;
@@ -516,7 +516,21 @@ export default function LiveControlRoom() {
               <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
               <span>{t('live.refreshBtn')}</span>
             </button>
-            {session.status === 'waiting' ? (
+            {session.status === 'finished' ? (
+              <button
+                type="button"
+                onClick={() =>
+                  updateSession(
+                    { status: 'active' },
+                    'Sala reactivada: los alumnos ya pueden entrar y el tiempo real está activo.'
+                  )
+                }
+                className="px-4 py-1.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+              >
+                <Play className="w-3.5 h-3.5" />
+                <span>Reactivar sala</span>
+              </button>
+            ) : session.status === 'waiting' ? (
               <button
                 type="button"
                 onClick={() =>
@@ -550,19 +564,21 @@ export default function LiveControlRoom() {
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() =>
-                updateSession(
-                  { extra_seconds: (session.extra_seconds || 0) + 300 },
-                  t('live.toastExtra5Min')
-                )
-              }
-              className="px-3 py-1.5 rounded-xl bg-[#78350F]/15 hover:bg-[#78350F]/25 border border-[#78350F]/35 text-[#78350F] dark:text-amber-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Clock className="w-3.5 h-3.5" />
-              <span>+5 min</span>
-            </button>
+            {session.status !== 'finished' && (
+              <button
+                type="button"
+                onClick={() =>
+                  updateSession(
+                    { extra_seconds: (session.extra_seconds || 0) + 300 },
+                    t('live.toastExtra5Min')
+                  )
+                }
+                className="px-3 py-1.5 rounded-xl bg-[#78350F]/15 hover:bg-[#78350F]/25 border border-[#78350F]/35 text-[#78350F] dark:text-amber-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>+5 min</span>
+              </button>
+            )}
 
             <button
               type="button"

@@ -439,6 +439,14 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
           if (active) setErrorMsg(t('player.sessionNotFound', { pin: cleanPin }));
           return;
         }
+        if (sess.status === 'finished') {
+          if (active) {
+            setErrorMsg(
+              'Esta sala está finalizada y cerrada. Si necesitas realizar la actividad, pide a tu docente que la reactive.'
+            );
+          }
+          return;
+        }
         const [{ data: rm }, { data: scs }, { data: hss }] = await Promise.all([
           supabase.from('escape_rooms').select('*').eq('id', sess.room_id).single(),
           supabase.from('escape_scenes').select('*').eq('room_id', sess.room_id).order('order_index', { ascending: true }),
@@ -488,9 +496,9 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
     };
   }, [isDemo, cleanPin]);
 
-  // Realtime listener for live session updates (pause, +5 min, global hint, collab fragments)
+  // Realtime listener for live session updates (se desconecta automáticamente cuando la sala finaliza)
   useEffect(() => {
-    if (isDemo || !session?.id) return;
+    if (isDemo || !session?.id || session.status === 'finished') return;
     const channel = supabase
       .channel(`escape-session-${session.id}`)
       .on(
@@ -504,11 +512,11 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [isDemo, session?.id]);
+  }, [isDemo, session?.id, session?.status]);
 
-  // Clock tick every second (se detiene si el docente pausa la sesión)
+  // Clock tick every second (se detiene si el docente pausa o finaliza la sesión)
   useEffect(() => {
-    if (session?.status === 'paused') return;
+    if (session?.status === 'paused' || session?.status === 'finished') return;
     const id = setInterval(() => setNowTick(Date.now()), 1000);
     return () => clearInterval(id);
   }, [session?.status]);
@@ -577,6 +585,12 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
 
   const handleJoinRealSession = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (session?.status === 'finished') {
+      setErrorMsg(
+        'Esta sala está finalizada y cerrada. Si necesitas realizar la actividad, pide a tu docente que la reactive.'
+      );
+      return;
+    }
     const effectiveSelfName = (resolvedSelf.hasAccount && resolvedSelf.name ? resolvedSelf.name : teamName).trim();
     if (!cleanPin || !effectiveSelfName || joining) return;
 
