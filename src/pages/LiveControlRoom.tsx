@@ -435,7 +435,7 @@ export default function LiveControlRoom() {
 
   return (
     <div className="min-h-screen mosaic-geometric-bg text-slate-100 pb-14">
-      <header className="sticky top-0 z-30 border-b border-[#D9CEC3] dark:border-slate-800 bg-white/90 dark:bg-slate-900/95 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#D9CEC3] dark:border-slate-800 bg-white/90 dark:bg-slate-900/95 text-slate-800 dark:text-slate-100 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link
