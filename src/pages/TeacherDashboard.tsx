@@ -114,11 +114,12 @@ export default function TeacherDashboard() {
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  // Modal crear sala / sesión en vivo
+  // Modal crear sala / sesión en vivo o asíncrona
   const [launchingRoom, setLaunchingRoom] = useState<EscapeRoom | null>(null);
   const [launchTitle, setLaunchTitle] = useState('');
   const [launchClassId, setLaunchClassId] = useState('');
   const [launchEdukardId, setLaunchEdukardId] = useState('');
+  const [launchMode, setLaunchMode] = useState<'live' | 'async'>('live');
   const [launching, setLaunching] = useState(false);
 
   // Login standalone fallback
@@ -415,7 +416,7 @@ export default function TeacherDashboard() {
     if (!window.confirm(t('teacher.finishSessionConfirm', { title: session.title, pin: session.pin_code }))) return;
     const { error } = await supabase
       .from('escape_sessions')
-      .update({ status: 'finished', ends_at: new Date().toISOString() })
+      .update({ status: 'finished' })
       .eq('id', session.id);
     if (error) {
       alert(error.message || t('teacher.finishSessionError'));
@@ -446,7 +447,7 @@ export default function TeacherDashboard() {
     setSessions((prev) => prev.filter((s) => s.id !== session.id));
   };
 
-  const createSessionWithStatus = async (initialStatus: 'active' | 'waiting') => {
+  const createSessionWithMode = async (mode: 'live' | 'async') => {
     if (!user?.id || !launchingRoom || launching) return;
     setLaunching(true);
     try {
@@ -484,6 +485,10 @@ export default function TeacherDashboard() {
         }
       }
 
+      // Presencial nace en espera ('waiting') hasta pulsar Comenzar en la Sala de Mando.
+      // Asíncrono nace abierto ('active') sin límite global; el reloj empieza individualmente para cada alumno.
+      const initialStatus: 'waiting' | 'active' = mode === 'async' ? 'active' : 'waiting';
+
       const { data, error } = await supabase
         .from('escape_sessions')
         .insert({
@@ -498,6 +503,7 @@ export default function TeacherDashboard() {
             unlocked_gates: [],
             fragments: {},
             forced_roles: [],
+            session_mode: mode,
             class_roster: classRoster,
             class_name: selectedCls?.name || null,
           },
@@ -510,6 +516,7 @@ export default function TeacherDashboard() {
       }
       setLaunchingRoom(null);
       setLaunchTitle('');
+      setLaunchMode('live');
       navigate(`/session/${data.id}`);
     } finally {
       setLaunching(false);
@@ -518,7 +525,7 @@ export default function TeacherDashboard() {
 
   const handleLaunchSession = async (e: React.FormEvent) => {
     e.preventDefault();
-    await createSessionWithStatus('active');
+    await createSessionWithMode(launchMode);
   };
 
   const handleCloneCommunity = async (rm: EscapeRoom) => {
@@ -1377,7 +1384,9 @@ export default function TeacherDashboard() {
                                       : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                                   }`}
                                 >
-                                  {s.status === 'waiting'
+                                  {s.collab_state?.session_mode === 'async'
+                                    ? '🌐 Asíncrono'
+                                    : s.status === 'waiting'
                                     ? t('teacher.statusWaitingBadge')
                                     : s.status === 'paused'
                                     ? t('teacher.statusPausedBadge')
@@ -1767,6 +1776,41 @@ export default function TeacherDashboard() {
                   ))}
                 </select>
               </label>
+              <div className="space-y-1.5">
+                <span className="font-bold text-slate-700 dark:text-slate-300 block">
+                  Modo de la sala
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setLaunchMode('live')}
+                    className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                      launchMode === 'live'
+                        ? 'border-[#15803D] bg-[#15803D]/10 text-slate-900 dark:text-white ring-1 ring-[#15803D]'
+                        : 'border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800/60 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <div className="font-extrabold text-xs">🏫 Presencial</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                      El reloj empieza cuando pulses Comenzar en la Sala de Mando.
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLaunchMode('async')}
+                    className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                      launchMode === 'async'
+                        ? 'border-sky-600 bg-sky-500/10 text-slate-900 dark:text-white ring-1 ring-sky-600'
+                        : 'border-[#D9CEC3] dark:border-slate-700 bg-white dark:bg-slate-800/60 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <div className="font-extrabold text-xs">🌐 Asíncrono</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                      Sala sin límite global: el tiempo cuenta solo para cada alumno al empezar.
+                    </div>
+                  </button>
+                </div>
+              </div>
             </div>
 
             <div className="space-y-2 pt-1">
@@ -1775,21 +1819,12 @@ export default function TeacherDashboard() {
                 disabled={launching}
                 className="w-full py-3 rounded-2xl bg-[#15803D] hover:bg-[#166534] disabled:opacity-40 text-white font-bold text-sm cursor-pointer shadow-sm"
               >
-                {launching ? t('teacher.launchingBtn') : t('teacher.launchNowBtn')}
+                {launching
+                  ? t('teacher.launchingBtn')
+                  : launchMode === 'async'
+                  ? 'Crear sala asíncrona'
+                  : 'Crear sala y abrir Sala de Mando'}
               </button>
-              <button
-                type="button"
-                disabled={launching}
-                onClick={() => void createSessionWithStatus('waiting')}
-                className="w-full py-2.5 rounded-2xl border border-[#78350F]/35 dark:border-amber-400/40 bg-[#78350F]/10 hover:bg-[#78350F]/20 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 disabled:opacity-40 text-[#78350F] dark:text-amber-300 font-bold text-xs cursor-pointer"
-              >
-                {t('teacher.preparePinBtn')}
-              </button>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">
-                {t('teacher.preparePinHintBefore')}
-                <strong>{t('teacher.preparePinHintStrong')}</strong>
-                {t('teacher.preparePinHintAfter')}
-              </p>
             </div>
           </form>
         </div>

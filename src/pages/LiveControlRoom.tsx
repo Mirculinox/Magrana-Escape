@@ -333,6 +333,8 @@ export default function LiveControlRoom() {
   const skinMeta = getSkin(room.theme_skin);
   const escapedCount = runs.filter((r) => r.status === 'escaped').length;
   const fragments = session.collab_state?.fragments || {};
+  const isAsyncSession = session?.collab_state?.session_mode === 'async';
+
   const unlockedGates = session.collab_state?.unlocked_gates || [];
 
   // VISTA PROYECTOR (limpia, sin spoilers ni alertas sensibles)
@@ -463,27 +465,37 @@ export default function LiveControlRoom() {
                   <span>PIN: {session.pin_code}</span>
                   {copiedPin ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                 </button>
-                <span
-                  title={
-                    session.status === 'waiting'
-                      ? t('live.timerWaitingTitle')
-                      : session.status === 'finished'
-                      ? t('live.timerFinishedTitle')
-                      : t('live.timerOpenTitle')
-                  }
-                  className={`px-2.5 py-0.5 rounded-lg font-mono text-xs font-extrabold inline-flex items-center gap-1 border ${
-                    session.status === 'waiting'
-                      ? 'bg-indigo-500/15 border-indigo-400/40 text-indigo-700 dark:text-indigo-300'
-                      : session.status === 'finished'
-                      ? 'bg-slate-200/80 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-                      : session.status === 'paused'
-                      ? 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300'
-                      : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                  }`}
-                >
-                  <Clock className="w-3 h-3" />
-                  <span>{session.status === 'waiting' ? t('live.timerWaitingLabel') : formatStopwatch(sessionElapsedSeconds)}</span>
-                </span>
+                {isAsyncSession ? (
+                  <span
+                    title="Sala abierta sin límite global: el tiempo de cada alumno comienza individualmente cuando pulsa Comenzar."
+                    className="px-2.5 py-0.5 rounded-lg text-xs font-extrabold inline-flex items-center gap-1 border bg-sky-100 border-sky-300 text-sky-900 dark:bg-sky-500/20 dark:border-sky-400/40 dark:text-sky-200"
+                  >
+                    <Clock className="w-3 h-3" />
+                    <span>Asíncrono · Tiempo individual</span>
+                  </span>
+                ) : (
+                  <span
+                    title={
+                      session.status === 'waiting'
+                        ? t('live.timerWaitingTitle')
+                        : session.status === 'finished'
+                        ? t('live.timerFinishedTitle')
+                        : t('live.timerOpenTitle')
+                    }
+                    className={`px-2.5 py-0.5 rounded-lg font-mono text-xs font-extrabold inline-flex items-center gap-1 border ${
+                      session.status === 'waiting'
+                        ? 'bg-indigo-100 border-indigo-300 text-indigo-900 dark:bg-indigo-500/20 dark:border-indigo-400/40 dark:text-indigo-200'
+                        : session.status === 'finished'
+                        ? 'bg-slate-200 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200'
+                        : session.status === 'paused'
+                        ? 'bg-amber-100 border-amber-300 text-amber-900 dark:bg-amber-500/20 dark:border-amber-400/40 dark:text-amber-200'
+                        : 'bg-emerald-100 border-emerald-300 text-emerald-900 dark:bg-emerald-500/20 dark:border-emerald-400/40 dark:text-emerald-200'
+                    }`}
+                  >
+                    <Clock className="w-3 h-3" />
+                    <span>{session.status === 'waiting' ? t('live.timerWaitingLabel') : formatStopwatch(sessionElapsedSeconds)}</span>
+                  </span>
+                )}
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 {t('live.headerStats', {
@@ -530,7 +542,7 @@ export default function LiveControlRoom() {
                 <Play className="w-3.5 h-3.5" />
                 <span>Reactivar sala</span>
               </button>
-            ) : session.status === 'waiting' ? (
+            ) : !isAsyncSession && session.status === 'waiting' ? (
               <button
                 type="button"
                 onClick={() =>
@@ -542,9 +554,9 @@ export default function LiveControlRoom() {
                 className="px-4 py-1.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
               >
                 <Play className="w-3.5 h-3.5" />
-                <span>{t('live.startBtn')}</span>
+                <span>Comenzar</span>
               </button>
-            ) : (
+            ) : !isAsyncSession ? (
               <button
                 type="button"
                 onClick={() =>
@@ -553,16 +565,16 @@ export default function LiveControlRoom() {
                     session.status === 'paused' ? t('live.toastResumed') : t('live.toastPaused')
                   )
                 }
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-sm ${
                   session.status === 'paused'
-                    ? 'bg-[#15803D] text-white'
-                    : 'bg-[#B45309]/15 border border-[#B45309]/40 text-[#B45309] dark:text-amber-300'
+                    ? 'bg-[#15803D] hover:bg-[#166534] text-white'
+                    : 'bg-amber-600 hover:bg-amber-700 text-white'
                 }`}
               >
                 {session.status === 'paused' ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
                 <span>{session.status === 'paused' ? t('live.resumeBtn') : t('live.pauseBtn')}</span>
               </button>
-            )}
+            ) : null}
 
             {session.status !== 'finished' && (
               <button
@@ -573,7 +585,7 @@ export default function LiveControlRoom() {
                     t('live.toastExtra5Min')
                   )
                 }
-                className="px-3 py-1.5 rounded-xl bg-[#78350F]/15 hover:bg-[#78350F]/25 border border-[#78350F]/35 text-[#78350F] dark:text-amber-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-400 text-amber-950 dark:bg-amber-500/20 dark:hover:bg-amber-500/30 dark:border-amber-400/40 dark:text-amber-100 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer shadow-xs"
               >
                 <Clock className="w-3.5 h-3.5" />
                 <span>+5 min</span>
@@ -583,7 +595,7 @@ export default function LiveControlRoom() {
             <button
               type="button"
               onClick={() => setProjectorMode(true)}
-              className="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
             >
               <Monitor className="w-3.5 h-3.5" />
               <span>{t('live.projectorViewBtn')}</span>
@@ -597,7 +609,7 @@ export default function LiveControlRoom() {
                     updateSession({ status: 'finished' }, t('live.toastFinished'));
                   }
                 }}
-                className="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-300 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer shadow-sm"
               >
                 <StopCircle className="w-3.5 h-3.5" />
                 <span>{t('live.finishBtn')}</span>

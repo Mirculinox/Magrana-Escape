@@ -298,6 +298,9 @@ export interface EscapeSession {
     unlocked_gates: string[];
     fragments: Record<string, { value: string; label: string; by_team?: string }>;
     forced_roles: string[];
+    session_mode?: 'live' | 'async';
+    class_roster?: Array<{ id: string; name: string; user_auth_id?: string | null; email?: string | null }>;
+    class_name?: string | null;
   };
   started_at: string;
   paused_at: string | null;

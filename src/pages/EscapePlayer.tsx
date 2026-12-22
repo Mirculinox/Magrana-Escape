@@ -698,15 +698,25 @@ export default function EscapePlayer({ isDemo = false }: { isDemo?: boolean }) {
 
   const skinMeta = getSkin(room?.theme_skin);
 
+  const isAsyncSession = session?.collab_state?.session_mode === 'async';
+
   // Remaining time calculation
   const remainingSeconds = useMemo(() => {
     if (!room || !run || room.time_limit_minutes <= 0) return null;
     const totalSec = room.time_limit_minutes * 60 + (session?.extra_seconds || 0);
-    if (session?.status === 'waiting') return totalSec;
+    if (!isAsyncSession && session?.status === 'waiting') return totalSec;
     const refMs = run.finished_at ? new Date(run.finished_at).getTime() : nowTick;
-    const elapsed = Math.floor((refMs - new Date(run.started_at).getTime()) / 1000) + (run.penalty_seconds || 0);
+    const runStartMs = new Date(run.started_at).getTime();
+    const sessionStartMs = session?.started_at ? new Date(session.started_at).getTime() : 0;
+    // En modo asíncrono, el tiempo corre de forma independiente desde que ESE alumno comienza (run.started_at).
+    // En modo presencial, si el alumno entró mientras la sala estaba en espera, su tiempo empieza cuando el profe pulsa Comenzar.
+    const effectiveStartMs =
+      !isAsyncSession && !Number.isNaN(sessionStartMs) && sessionStartMs > runStartMs
+        ? sessionStartMs
+        : runStartMs;
+    const elapsed = Math.floor((refMs - effectiveStartMs) / 1000) + (run.penalty_seconds || 0);
     return Math.max(0, totalSec - elapsed);
-  }, [room, run, session?.extra_seconds, nowTick]);
+  }, [room, run, session?.extra_seconds, session?.status, session?.started_at, isAsyncSession, nowTick]);
 
   // --- DEMO LOCAL RESOLVERS (identical behavior to Supabase RPCs) ---
   const handleDemoInspect = (hs: EscapeHotspot) => {
