@@ -30,6 +30,7 @@ import { encodeMorse, normalizeClozeAnswer, shiftCaesar } from '../utils/cipher'
 import { MINIGAME_CATALOG } from '../components/minigames/types';
 import { EscapeValidatorTab } from '../components/editor/EscapeValidatorTab';
 import { EscapeRoomSettingsTab } from '../components/editor/EscapeRoomSettingsTab';
+import EscapeTutorialButton from '../components/EscapeTutorialButton';
 import type {
   ChallengeType,
   CollabMode,
@@ -506,6 +507,7 @@ export default function RoomEditor() {
               </button>
             </div>
 
+            <EscapeTutorialButton section="editor" />
             <Link
               to={`/preview/${room.id}${activeScene ? `?sceneId=${activeScene.id}` : ''}`}
               title={

@@ -32,6 +32,9 @@ import {
 } from 'lucide-react';
 import { LanguageSelector, useMagranaI18n } from '@magrana/ui';
 import { supabase } from '../utils/supabase';
+import EscapeTutorialButton, {
+  teacherTabToEscapeTutorialSection,
+} from '../components/EscapeTutorialButton';
 import { useAuth } from '../context/AuthContext';
 import { getSkin, THEME_SKINS } from '../utils/skins';
 import { copyTextSafe } from '../utils/clipboard';
@@ -845,6 +848,7 @@ export default function TeacherDashboard() {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              <EscapeTutorialButton section={teacherTabToEscapeTutorialSection(tab)} />
               <LanguageSelector compact />
               {tab === 'mine' && (
                 <>

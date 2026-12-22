@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { LanguageSelector, useMagranaI18n } from '@magrana/ui';
 import { supabase } from '../utils/supabase';
+import EscapeTutorialButton from '../components/EscapeTutorialButton';
 import { getSkin } from '../utils/skins';
 import { copyTextSafe } from '../utils/clipboard';
 import type { EscapeHotspot, EscapeRoom, EscapeRun, EscapeScene, EscapeSession } from '../types/escape';
@@ -517,6 +518,7 @@ export default function LiveControlRoom() {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            <EscapeTutorialButton section="sessions" />
             <LanguageSelector compact />
             <button
               type="button"
