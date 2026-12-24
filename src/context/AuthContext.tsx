@@ -48,7 +48,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       window.parent.postMessage({ type: 'MAGRANA_READY' }, '*');
     }
 
+    const TRUSTED_SSO_ORIGINS = new Set([
+      'https://magranaedu.com',
+      'https://www.magranaedu.com',
+      ...(import.meta.env.DEV ? ['http://localhost:3000', 'http://127.0.0.1:3000'] : []),
+    ]);
+
     const handleMessage = async (event: MessageEvent) => {
+      if (!TRUSTED_SSO_ORIGINS.has(event.origin)) return;
       if (event.data?.type === 'MAGRANA_THEME' || event.data?.type === 'MAGRANA_THEME_CHANGE') {
         const nextTheme = event.data?.theme === 'dark' ? 'dark' : 'light';
         setTheme(nextTheme);
